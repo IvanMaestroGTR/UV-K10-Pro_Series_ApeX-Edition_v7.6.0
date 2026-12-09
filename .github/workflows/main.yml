@@ -1,0 +1,29 @@
+name: Build Firmware
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Compile firmware and K10 overlay apps
+      run: |
+        chmod +x compile-firmware.sh compile-app.sh
+        ./compile-firmware.sh K10
+        APP_TARGET=k10 ./compile-app.sh All
+
+    - name: Upload artifacts
+      uses: actions/upload-artifact@v4
+      with:
+        name: firmware-artifact
+        path: |
+          build/K10/*.bin
+          build/Apps-K10/*.app
+        if-no-files-found: error

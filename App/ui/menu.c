@@ -210,14 +210,6 @@ const char gSubMenu_ROGER[][9] FW_ASSET =
     "OFF",
     "ROGER",
     "MDC",
-#ifdef N7SIX_APEX
-    "MDC-EP",
-    "MDC-2P",
-    "MDC-EL",
-#endif
-    "OFF",
-    "OFF",
-    "OFF",
 };
 
 const char gSubMenu_RESET[][4] FW_ASSET =

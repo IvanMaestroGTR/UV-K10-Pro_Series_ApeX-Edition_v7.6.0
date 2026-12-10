@@ -1452,9 +1452,6 @@ void UI_DisplayMenu(void)
         case MENU_MDC_PW:
             MENU_SET_CHOICES(gSubMenu_MDC_PW);
             goto copy_menu_choice;
-        case MENU_ID_TAP:
-            MENU_SET_CHOICES(gSubMenu_OFF_ON);
-            goto copy_menu_choice;
         case MENU_TPT:
             MENU_SET_CHOICES(gSubMenu_TPT);
             goto copy_menu_choice;

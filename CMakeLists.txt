@@ -122,8 +122,11 @@ if(ENABLE_LTO)
     # The multiboot RAM stub must stay a plain object: check_mb_ramfunc.cmake
     # inspects its .MBRamFunc input section in the map, and LTO would merge
     # it into an ltrans unit.
+    # Keep the RAM restore stub out of LTO so its isolated input section
+    # can be audited, but size-optimize it independently: its FLASH load image
+    # is part of the 120 KiB K10 application budget.
     set_source_files_properties(${CMAKE_SOURCE_DIR}/App/driver/mb_flash.c
-        PROPERTIES COMPILE_OPTIONS "-fno-lto")
+        PROPERTIES COMPILE_OPTIONS "-fno-lto;-Oz")
 endif()
 
 # Generate map file

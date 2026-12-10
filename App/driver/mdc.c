@@ -18,6 +18,7 @@
 #include "driver/bk4819.h"
 #include "driver/crc.h"
 #include "driver/systick.h"
+#include "misc.h"
 #include "py32f0xx.h"
 #include "settings.h"
 

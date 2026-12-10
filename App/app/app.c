@@ -104,8 +104,6 @@ static void FullWatchPromoteCurrentBackground(void);
 static bool flagSaveVfo;
 static bool flagSaveSettings;
 static bool flagSaveChannel;
-#ifdef ENABLE_MDC1200
-#endif
 
 #ifdef ENABLE_FEAT_F4HWN_SLEEP
 static KEY_Code_t gSleepWakeKey = KEY_INVALID;
@@ -1244,9 +1242,6 @@ static void CheckRadioInterrupts(void)
 
         if (interrupts.sqlLost) {
             g_SquelchLost = true;
-#ifdef ENABLE_MDC1200
-            mdc1200_rx_ready_tick_500ms = 0;
-#endif
             BK4819_ToggleGpioOut(BK4819_GPIO6_PIN2_GREEN, true);
             #ifdef ENABLE_FEAT_F4HWN_RX_TX_TIMER
                 gRxTimerCountdown_500ms = 7200;

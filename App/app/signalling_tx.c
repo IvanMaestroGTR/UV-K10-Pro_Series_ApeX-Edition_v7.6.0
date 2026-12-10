@@ -69,19 +69,10 @@ static void signalling_send_bits(const uint8_t *packet, unsigned int bytes,
     if (!primask) __enable_irq();
 }
 
-static void signalling_begin_tx(bool local_monitor, uint16_t initial_frequency,
-                                uint16_t *saved_reg30, bool *speaker_was_enabled,
-                                uint16_t *saved_reg47)
+static void signalling_begin_tx(uint16_t initial_frequency, uint16_t *saved_reg30)
 {
     *saved_reg30 = BK4819_ReadRegister(BK4819_REG_30);
-    *speaker_was_enabled = gEnableSpeaker;
     BK4819_EnterTxMute();
-    if (local_monitor) {
-        *saved_reg47 = BK4819_ReadRegister(BK4819_REG_47);
-        AUDIO_AudioPathOn();
-        gEnableSpeaker = true;
-        BK4819_SetAF(BK4819_AF_BEEP);
-    }
     BK4819_WriteRegister(BK4819_REG_70,
         BK4819_REG_70_ENABLE_TONE1 |
         ((MDC_FSK_TX_GAIN & 0x7Fu) << BK4819_REG_70_SHIFT_TONE1_TUNING_GAIN));
@@ -90,17 +81,11 @@ static void signalling_begin_tx(bool local_monitor, uint16_t initial_frequency,
     BK4819_ExitTxMute();
 }
 
-static void signalling_end_tx(uint16_t saved_reg30, bool local_monitor,
-                              bool speaker_was_enabled, uint16_t saved_reg47)
+static void signalling_end_tx(uint16_t saved_reg30)
 {
     BK4819_EnterTxMute();
     BK4819_WriteRegister(BK4819_REG_70, 0);
     BK4819_WriteRegister(BK4819_REG_30, saved_reg30);
-    if (local_monitor) {
-        BK4819_WriteRegister(BK4819_REG_47, saved_reg47);
-        if (!speaker_was_enabled) AUDIO_AudioPathOff();
-        gEnableSpeaker = speaker_was_enabled;
-    }
     BK4819_ExitTxMute();
 }
 
@@ -109,16 +94,14 @@ void BK4819_send_MDC1200(uint8_t op, uint8_t arg, uint16_t id,
 {
     uint8_t packet[42];
     const unsigned int packet_size = MDC1200_encode_single_packet(packet, op, arg, id);
-    const bool local_monitor = gEeprom.ID_TAP;
-    bool speaker_was_enabled;
-    uint16_t saved_reg30, saved_reg47 = 0;
+    uint16_t saved_reg30;
     const unsigned int cycles = preamble_duration ? preamble_duration : 1u;
 
-    signalling_begin_tx(local_monitor, 1800u, &saved_reg30, &speaker_was_enabled, &saved_reg47);
+    signalling_begin_tx(1800u, &saved_reg30);
     /* The MDC1200 payload is already differentially encoded by the native codec.
      * Bit 1 is 1200 Hz (mark), bit 0 is 1800 Hz (space). */
     signalling_send_bits(packet, packet_size, 0u, 0u, true, cycles);
-    signalling_end_tx(saved_reg30, local_monitor, speaker_was_enabled, saved_reg47);
+    signalling_end_tx(saved_reg30);
 }
 
 static void signalling_play_tone_sequence(const uint16_t *frequencies,

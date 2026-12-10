@@ -17,6 +17,9 @@
 #include "driver/bk4819-regs.h"
 #include "driver/bk4819.h"
 #include "driver/crc.h"
+#include "driver/systick.h"
+#include "py32f0xx.h"
+#include "settings.h"
 
 #define MDC1200_CODED_BYTES   (MDC1200_FEC_K * 2u)
 #define MDC1200_SYNC_BYTES   5u
@@ -277,6 +280,161 @@ void MDC1200_HandleInterrupt(uint16_t interrupt_bits)
             BK4819_WriteRegister(BK4819_REG_59, (1u << 12) | base);
         }
     }
+}
+
+static uint16_t MDC1200_ScaleFrequency(uint32_t frequency)
+{
+    return (uint16_t)((frequency * 1353245u + (1u << 16)) >> 17);
+}
+
+static unsigned int MDC1200_EncodePacket(uint8_t *packet, uint8_t op,
+                                         uint8_t arg, uint16_t id)
+{
+    uint8_t *payload = packet + MDC1200_SYNC_BYTES;
+    uint8_t shift_reg = 0;
+    uint16_t crc;
+
+    static const uint8_t sync[MDC1200_SYNC_BYTES] = {
+        0x07, 0x09, 0x2A, 0x44, 0x6F
+    };
+    memcpy(packet, sync, sizeof(sync));
+
+    payload[0] = op;
+    payload[1] = arg;
+    payload[2] = (uint8_t)(id >> 8);
+    payload[3] = (uint8_t)id;
+    crc = CRC_Calculate(payload, 4u);
+    payload[4] = (uint8_t)crc;
+    payload[5] = (uint8_t)(crc >> 8);
+    payload[6] = 0u;
+
+    for (unsigned int i = 0; i < MDC1200_FEC_K; i++) {
+        const uint8_t input = payload[i];
+        uint8_t encoded = 0u;
+        for (unsigned int bit = 0; bit < 8u; bit++) {
+            shift_reg = (uint8_t)((shift_reg << 1) | ((input >> bit) & 1u));
+            encoded |= (uint8_t)(
+                (((shift_reg >> 6) ^ (shift_reg >> 5) ^
+                  (shift_reg >> 2) ^ shift_reg) & 1u) << bit);
+        }
+        payload[MDC1200_FEC_K + i] = encoded;
+    }
+
+    {
+        uint8_t interleaved[MDC1200_CODED_BYTES * 8u];
+        unsigned int position = 0u;
+
+        for (unsigned int i = 0; i < MDC1200_CODED_BYTES; i++) {
+            const uint8_t value = payload[i];
+            for (unsigned int bit = 0; bit < 8u; bit++) {
+                interleaved[position] = (uint8_t)((value >> bit) & 1u);
+                position += 16u;
+                if (position >= sizeof(interleaved))
+                    position -= (unsigned int)sizeof(interleaved) - 1u;
+            }
+        }
+
+        position = 0u;
+        for (unsigned int i = 0; i < MDC1200_CODED_BYTES; i++) {
+            uint8_t value = 0u;
+            for (int bit = 7; bit >= 0; bit--)
+                if (interleaved[position++])
+                    value |= (uint8_t)(1u << bit);
+            payload[i] = value;
+        }
+    }
+
+    {
+        uint8_t previous_bit = 0u;
+        const unsigned int packet_size = MDC1200_SYNC_BYTES + MDC1200_CODED_BYTES;
+
+        for (unsigned int i = 0; i < packet_size; i++) {
+            const uint8_t input = packet[i];
+            uint8_t output = 0u;
+            for (int bit = 7; bit >= 0; bit--) {
+                const uint8_t current_bit = (uint8_t)((input >> bit) & 1u);
+                if (current_bit != previous_bit)
+                    output |= (uint8_t)(1u << bit);
+                previous_bit = current_bit;
+            }
+            packet[i] = (uint8_t)(output ^ 0xFFu);
+        }
+    }
+
+    return MDC1200_SYNC_BYTES + MDC1200_CODED_BYTES;
+}
+
+void MDC1200_SendPostID(void)
+{
+    uint8_t packet[MDC1200_RX_BYTES];
+    const unsigned int packet_size =
+        MDC1200_EncodePacket(packet, 0x01u, 0x00u, gEeprom.MDC1200_ID);
+    uint8_t preamble_cycles = gEeprom.MDC1200_PREAMBLE_DURATION;
+    uint8_t current_bit = 0u;
+    const uint16_t saved_reg30 = BK4819_ReadRegister(BK4819_REG_30);
+    const uint16_t reg71_1200 = MDC1200_ScaleFrequency(1200u);
+    const uint16_t reg71_1800 = MDC1200_ScaleFrequency(1800u);
+    const uint32_t bit_ticks_q8 = 39870u << 8;
+    const uint32_t reload = SysTick->LOAD + 1u;
+    const uint32_t primask = __get_PRIMASK();
+    uint32_t accumulator_q8 = 0u;
+    uint32_t last;
+
+    /* Zero means the standard preamble only; 2..8 means +1..+7 cycles. */
+    if (preamble_cycles == 0u)
+        preamble_cycles = 1u;
+    if (preamble_cycles > 8u)
+        preamble_cycles = 8u;
+
+    BK4819_EnterTxMute();
+    BK4819_SetAF(BK4819_AF_MUTE);
+    BK4819_WriteRegister(BK4819_REG_70,
+        BK4819_REG_70_ENABLE_TONE1 | (96u << BK4819_REG_70_SHIFT_TONE1_TUNING_GAIN));
+    BK4819_WriteRegister(BK4819_REG_71, reg71_1800);
+    BK4819_EnableTXLink();
+    BK4819_ExitTxMute();
+
+    __disable_irq();
+    last = SysTick->VAL;
+
+#define MDC1200_SEND_SYMBOL(symbol_value) do { \
+        const uint8_t bit = (uint8_t)(symbol_value); \
+        if (bit != current_bit) { \
+            BK4819_WriteRegister(BK4819_REG_71, bit ? reg71_1200 : reg71_1800); \
+            current_bit = bit; \
+        } \
+        for (;;) { \
+            const uint32_t now = SysTick->VAL; \
+            const uint32_t delta = (last >= now) ? (last - now) : (last + reload - now); \
+            last = now; \
+            accumulator_q8 += delta << 8; \
+            if (accumulator_q8 >= bit_ticks_q8) { \
+                accumulator_q8 -= bit_ticks_q8; \
+                break; \
+            } \
+        } \
+    } while (0)
+
+    for (unsigned int cycle = 0; cycle < preamble_cycles; cycle++) {
+        for (unsigned int symbol = 0; symbol < 33u; symbol++)
+            MDC1200_SEND_SYMBOL(0u);
+        for (unsigned int symbol = 0; symbol < 20u; symbol++)
+            MDC1200_SEND_SYMBOL(1u);
+    }
+
+    for (unsigned int byte_index = 0; byte_index < packet_size; byte_index++) {
+        for (int bit_index = 7; bit_index >= 0; bit_index--)
+            MDC1200_SEND_SYMBOL((packet[byte_index] >> bit_index) & 1u);
+    }
+#undef MDC1200_SEND_SYMBOL
+
+    if (!primask)
+        __enable_irq();
+
+    BK4819_EnterTxMute();
+    BK4819_WriteRegister(BK4819_REG_70, 0u);
+    BK4819_WriteRegister(BK4819_REG_30, saved_reg30);
+    BK4819_ExitTxMute();
 }
 
 #endif

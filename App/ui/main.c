@@ -2610,7 +2610,7 @@ void UI_DisplayMain(void)
             String[5] = "0123456789ABCDEF"[(mdc1200_unit_id >> 8) & 0x0F];
             String[6] = "0123456789ABCDEF"[(mdc1200_unit_id >> 4) & 0x0F];
             String[7] = "0123456789ABCDEF"[mdc1200_unit_id & 0x0F];
-            String[8] = '\\0';
+            String[8] = '\0';
             UI_PrintStringSmallNormal(String, 2, 0, 3);
         }
         else

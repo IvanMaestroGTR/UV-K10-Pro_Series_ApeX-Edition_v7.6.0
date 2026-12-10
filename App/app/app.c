@@ -1179,41 +1179,22 @@ static void CheckRadioInterrupts(void)
 //          g_CTCSS_Lost = true;
 
 #ifdef ENABLE_DTMF_CALLING
-        if (interrupts.dtmf5ToneFound) {    
-            const char c = DTMF_GetCharacter(BK4819_GetDTMF_5TONE_Code()); // save the RX'ed DTMF character
-            if (c != 0xff) {
-                if (gCurrentFunction != FUNCTION_TRANSMIT) {
-                    if (gSetting_live_DTMF_decoder) {
-                        size_t len = strlen(gDTMF_RX_live);
-                        if (len >= sizeof(gDTMF_RX_live) - 1) { // make room
-                            memmove(&gDTMF_RX_live[0], &gDTMF_RX_live[1], sizeof(gDTMF_RX_live) - 1);
-                            len--;
-                        }
-                        gDTMF_RX_live[len++]  = c;
-                        gDTMF_RX_live[len]    = 0;
-                        gDTMF_RX_live_timeout = DTMF_RX_live_timeout_500ms;  // time till we delete it
-                        gUpdateDisplay        = true;
-                    }
-
-#ifdef ENABLE_DTMF_CALLING
-                    if (gRxVfo->DTMF_DECODING_ENABLE || gSetting_KILLED) {
-                        if (gDTMF_RX_index >= sizeof(gDTMF_RX) - 1) { // make room
-                            memmove(&gDTMF_RX[0], &gDTMF_RX[1], sizeof(gDTMF_RX) - 1);
-                            gDTMF_RX_index--;
-                        }
-                        gDTMF_RX[gDTMF_RX_index++] = c;
-                        gDTMF_RX[gDTMF_RX_index]   = 0;
-                        gDTMF_RX_timeout           = DTMF_RX_timeout_500ms;  // time till we delete it
-                        gDTMF_RX_pending           = true;
-                        
-                        SYSTEM_DelayMs(3);//fix DTMF not reply@Yurisu
-                        DTMF_HandleRequest();
-                    }
-#endif
+        if (interrupts.dtmf5ToneFound) {
+            const char c = DTMF_GetCharacter(BK4819_GetDTMF_5TONE_Code());
+            if (c != 0xff && gCurrentFunction != FUNCTION_TRANSMIT &&
+                (gRxVfo->DTMF_DECODING_ENABLE || gSetting_KILLED)) {
+                if (gDTMF_RX_index >= sizeof(gDTMF_RX) - 1) {
+                    memmove(&gDTMF_RX[0], &gDTMF_RX[1], sizeof(gDTMF_RX) - 1);
+                    gDTMF_RX_index--;
                 }
+                gDTMF_RX[gDTMF_RX_index++] = c;
+                gDTMF_RX[gDTMF_RX_index] = 0;
+                gDTMF_RX_timeout = DTMF_RX_timeout_500ms;
+                gDTMF_RX_pending = true;
+                SYSTEM_DelayMs(3);
+                DTMF_HandleRequest();
             }
         }
-#endif
 
         if (interrupts.cssTailFound)
             g_CxCSS_TAIL_Found = true;
@@ -2718,13 +2699,6 @@ static void ProcessKey(KEY_Code_t Key, bool bKeyPressed, bool bKeyHeld)
             && gActionPickerKey == 0
 #endif
         ) { // exit key held pressed
-            // clear the live DTMF decoder
-            if (gDTMF_RX_live[0] != 0) {
-                DTMF_clear_input_box_memory();
-                gDTMF_RX_live_timeout = 0;
-                gUpdateDisplay        = true;
-            }
-
             // cancel user input
             cancelUserInputModes();
             gBeepToPlay = BEEP_1KHZ_60MS_OPTIONAL;

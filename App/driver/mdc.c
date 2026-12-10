@@ -415,11 +415,20 @@ void MDC1200_SendPostID(void)
         } \
     } while (0)
 
-    for (unsigned int cycle = 0; cycle < preamble_cycles; cycle++) {
-        for (unsigned int symbol = 0; symbol < 33u; symbol++)
-            MDC1200_SEND_SYMBOL(0u);
+    if (gEeprom.MDC1200_PREAMBLE_DURATION == 0u) {
+        /* Normal MDC preamble: 20 symbols at 1800 Hz, then 33 at 1200 Hz. */
         for (unsigned int symbol = 0; symbol < 20u; symbol++)
+            MDC1200_SEND_SYMBOL(0u);
+        for (unsigned int symbol = 0; symbol < 33u; symbol++)
             MDC1200_SEND_SYMBOL(1u);
+    } else {
+        /* Extended preamble: selected count of 33/20 symbol cycles. */
+        for (unsigned int cycle = 0; cycle < preamble_cycles; cycle++) {
+            for (unsigned int symbol = 0; symbol < 33u; symbol++)
+                MDC1200_SEND_SYMBOL(0u);
+            for (unsigned int symbol = 0; symbol < 20u; symbol++)
+                MDC1200_SEND_SYMBOL(1u);
+        }
     }
 
     for (unsigned int byte_index = 0; byte_index < packet_size; byte_index++) {

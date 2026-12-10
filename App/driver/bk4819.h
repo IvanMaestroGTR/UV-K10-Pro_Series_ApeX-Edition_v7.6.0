@@ -178,6 +178,9 @@ uint8_t  BK4819_GetCTCType(void);
 
 void     BK4819_SendFSKData(uint16_t *pData, uint8_t words);
 void     BK4819_PrepareFSKReceive(void);
+#ifdef ENABLE_MDC1200
+void     BK4819_PrepareMDC1200Receive(void);
+#endif
 
 void     BK4819_PlayRoger(BK4819_FilterBandwidth_t Bandwidth);
 

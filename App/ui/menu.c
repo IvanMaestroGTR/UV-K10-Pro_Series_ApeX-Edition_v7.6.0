@@ -179,6 +179,13 @@ const char gSubMenu_PTT_ID[][15] FW_ASSET =
     "APOLLO\nQUINDAR"
 };
 
+#ifdef ENABLE_MDC1200
+const char gSubMenu_MDC_PW[][8] FW_ASSET = { "PRE", "POST", "BOTH" };
+const char gSubMenu_TPT[][15] FW_ASSET = {
+    "OFF", "ON"
+};
+#endif
+
 const char gSubMenu_PONMSG[][8] FW_ASSET =
 {
 #ifdef ENABLE_FEAT_F4HWN
@@ -209,15 +216,11 @@ const char gSubMenu_ROGER[][9] FW_ASSET =
 {
     "OFF",
     "ROGER",
-    "MDC",
-#ifdef N7SIX_APEX
-    "MDC-EP",
-    "MDC-2P",
-    "MDC-EL",
+#ifdef ENABLE_MDC1200
+    "PRE",
+    "POST",
+    "BOTH",
 #endif
-    "OFF",
-    "OFF",
-    "OFF",
 };
 
 const char gSubMenu_RESET[][4] FW_ASSET =
@@ -1445,6 +1448,39 @@ void UI_DisplayMenu(void)
             sprintf(String, "%d*10ms", gSubMenuSelection);
             break;
 
+#ifdef ENABLE_MDC1200
+        case MENU_MDC_PW:
+            MENU_SET_CHOICES(gSubMenu_MDC_PW);
+            goto copy_menu_choice;
+        case MENU_ID_TAP:
+            MENU_SET_CHOICES(gSubMenu_OFF_ON);
+            goto copy_menu_choice;
+        case MENU_TPT:
+            MENU_SET_CHOICES(gSubMenu_TPT);
+            goto copy_menu_choice;
+        case MENU_MDC_PRE:
+            sprintf(String, "%u", (unsigned)gSubMenuSelection);
+            break;
+        case MENU_MDC_ID: {
+            if (gIsInSubMenu && edit_index >= 0) {
+                UI_PrintStringSmall(edit, menu_item_x1, menu_item_x2, 3,
+                                    FONT_GetSmallFont(UI_FONT_SETTING, false));
+                if (edit_index < 4)
+                    UI_PrintStringSmall("^",
+                        menu_item_x1 + (((menu_item_x2 - menu_item_x1) - 28) + 1) / 2 +
+                        (7 * edit_index), 0, 4,
+                        FONT_GetSmallFont(UI_FONT_SETTING, false));
+                already_printed = true;
+            } else {
+                String[0] = "0123456789ABCDEF"[(gEeprom.MDC1200_ID >> 12) & 0x0F];
+                String[1] = "0123456789ABCDEF"[(gEeprom.MDC1200_ID >> 8) & 0x0F];
+                String[2] = "0123456789ABCDEF"[(gEeprom.MDC1200_ID >> 4) & 0x0F];
+                String[3] = "0123456789ABCDEF"[gEeprom.MDC1200_ID & 0x0F];
+                String[4] = '\0';
+            }
+            break;
+        }
+#endif
         case MENU_PTT_ID:
             MENU_SET_CHOICES(gSubMenu_PTT_ID);
             goto copy_menu_choice;

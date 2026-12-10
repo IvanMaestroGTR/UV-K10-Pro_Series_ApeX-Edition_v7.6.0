@@ -28,6 +28,9 @@
     #include "app/action.h"
 #endif
 #include "app/menu.h"
+#ifdef ENABLE_MDC1200
+#include "app/signalling_codec.h"
+#endif
 #ifdef ENABLE_K10
 #include "app/k10_clock.h"
 #include "app/k10_aprs.h"
@@ -445,6 +448,12 @@ int MENU_GetLimits(uint8_t menu_id, int32_t *pMin, int32_t *pMax)
             *pMax = ARRAY_SIZE(gSubMenu_PTT_ID) - 1;
             break;
 
+#ifdef ENABLE_MDC1200
+        case MENU_MDC_ID:
+            *pMin = 1;
+            *pMax = 0xFFFF;
+            break;
+#endif
         case MENU_D_PRE:
             *pMin = 3;
             *pMax = 99;
@@ -585,6 +594,12 @@ void MENU_AcceptSetting(void)
         default:
             return;
 
+#ifdef ENABLE_MDC1200
+        case MENU_MDC_ID:
+            gEeprom.MDC1200_ID = (uint16_t)gSubMenuSelection;
+            gRequestSaveSettings = true;
+            return;
+#endif
         case MENU_SQL:
             gEeprom.SQUELCH_LEVEL = gSubMenuSelection;
             gVfoConfigureMode     = VFO_CONFIGURE;
@@ -1083,6 +1098,11 @@ void MENU_ShowCurrentSetting(void)
     }
     switch (menu_id)
     {
+#ifdef ENABLE_MDC1200
+        case MENU_MDC_ID:
+            gSubMenuSelection = gEeprom.MDC1200_ID;
+            break;
+#endif
         case MENU_SQL:
             gSubMenuSelection = gEeprom.SQUELCH_LEVEL;
             break;
@@ -1335,8 +1355,13 @@ static const char* const char_map[10] = {
 };
 
 static bool MENU_IsEditingName() {
+    const uint8_t menu = UI_MENU_GetCurrentMenuId();
     return !gCssBackgroundScan
-        && UI_MENU_GetCurrentMenuId() == MENU_MEM_NAME
+        && (menu == MENU_MEM_NAME
+#ifdef ENABLE_MDC1200
+            || menu == MENU_MDC_ID
+#endif
+           )
         && gIsInSubMenu
         && edit_index >= 0;
 }
@@ -1372,6 +1397,30 @@ static void MENU_Key_0_to_9(KEY_Code_t Key, bool bKeyPressed, bool bKeyHeld)
         }
         return;
     }
+
+#ifdef ENABLE_MDC1200
+    if (UI_MENU_GetCurrentMenuId() == MENU_MDC_ID && gIsInSubMenu && edit_index >= 0) {
+        static const char hex_key_map[10][5] = {
+            "0", "1", "ABC2", "DEF3", "4", "5", "6", "7", "8", "9"
+        };
+        const uint8_t key_idx = (uint8_t)(Key - KEY_0);
+        const size_t map_len = strlen(hex_key_map[key_idx]);
+        if (bKeyHeld) {
+            edit[edit_index] = (char)('0' + key_idx);
+            edit_last_key = 255;
+        } else {
+            if (Key != edit_last_key) {
+                edit_last_key = Key;
+                edit_char_index = 0;
+            } else if (++edit_char_index >= map_len) {
+                edit_char_index = 0;
+            }
+            edit[edit_index] = hex_key_map[key_idx][edit_char_index];
+        }
+        gRequestDisplayScreen = DISPLAY_MENU;
+        return;
+    }
+#endif
 
     if (UI_MENU_GetCurrentMenuId() == MENU_MEM_NAME && edit_index >= 0)
     {   // currently editing the channel name
@@ -1830,9 +1879,59 @@ static void MENU_Key_MENU(const bool bKeyPressed, const bool bKeyHeld)
             gInputBoxIndex      = 0;
             edit_index          = -1;
         }
-
+#ifdef ENABLE_MDC1200
+        if (m == MENU_MDC_ID) {
+            edit[0] = "0123456789ABCDEF"[(gEeprom.MDC1200_ID >> 12) & 0x0F];
+            edit[1] = "0123456789ABCDEF"[(gEeprom.MDC1200_ID >> 8) & 0x0F];
+            edit[2] = "0123456789ABCDEF"[(gEeprom.MDC1200_ID >> 4) & 0x0F];
+            edit[3] = "0123456789ABCDEF"[gEeprom.MDC1200_ID & 0x0F];
+            edit[4] = '\0';
+            memcpy(edit_original, edit, sizeof(edit_original));
+            edit_index = 0;
+            edit_last_key = 255;
+            edit_char_index = 0;
+            edit_is_uppercase = true;
+        }
+#endif
         return;
     }
+
+#ifdef ENABLE_MDC1200
+    if (UI_MENU_GetCurrentMenuId() == MENU_MDC_ID && gIsInSubMenu && edit_index >= 0) {
+        if (++edit_index < 4) {
+            edit_last_key = 255;
+            edit_char_index = 0;
+            return;
+        }
+
+        uint16_t id = 0;
+        for (unsigned int i = 0; i < 4u; i++) {
+            const char c = edit[i];
+            uint8_t nibble;
+            if (c >= '0' && c <= '9') nibble = (uint8_t)(c - '0');
+            else if (c >= 'A' && c <= 'F') nibble = (uint8_t)(c - 'A' + 10);
+            else if (c >= 'a' && c <= 'f') nibble = (uint8_t)(c - 'a' + 10);
+            else nibble = 0;
+            id = (uint16_t)((id << 4) | nibble);
+        }
+        if (!((id >= 0x0001u && id <= 0xD999u) ||
+              (id >= 0xE001u && id <= 0xE999u) || id == 0xFFFFu)) {
+            gBeepToPlay = BEEP_500HZ_60MS_DOUBLE_BEEP_OPTIONAL;
+            edit_index = 3;
+            edit_last_key = 255;
+            edit_char_index = 0;
+            return;
+        }
+        gEeprom.MDC1200_ID = id;
+        gRequestSaveSettings = true;
+        gIsInSubMenu = false;
+        gAskForConfirmation = 0;
+        gFlagAcceptSetting = false;
+        edit_index = -1;
+        gRequestDisplayScreen = DISPLAY_MENU;
+        return;
+    }
+#endif
 
     if (UI_MENU_GetCurrentMenuId() == MENU_MEM_NAME)
     {

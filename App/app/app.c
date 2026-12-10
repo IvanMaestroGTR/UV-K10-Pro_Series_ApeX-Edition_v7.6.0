@@ -29,6 +29,9 @@
 #include "app/app.h"
 #include "app/chFrScanner.h"
 #include "app/dtmf.h"
+#ifdef ENABLE_MDC1200
+#include "app/signalling_codec.h"
+#endif
 #ifdef ENABLE_FLASHLIGHT
     #include "app/flashlight.h"
 #endif
@@ -101,6 +104,8 @@ static void FullWatchPromoteCurrentBackground(void);
 static bool flagSaveVfo;
 static bool flagSaveSettings;
 static bool flagSaveChannel;
+#ifdef ENABLE_MDC1200
+#endif
 
 #ifdef ENABLE_FEAT_F4HWN_SLEEP
 static KEY_Code_t gSleepWakeKey = KEY_INVALID;
@@ -1255,6 +1260,9 @@ static void CheckRadioInterrupts(void)
 
         if (interrupts.sqlLost) {
             g_SquelchLost = true;
+#ifdef ENABLE_MDC1200
+            mdc1200_rx_ready_tick_500ms = 0;
+#endif
             BK4819_ToggleGpioOut(BK4819_GPIO6_PIN2_GREEN, true);
             #ifdef ENABLE_FEAT_F4HWN_RX_TX_TIMER
                 gRxTimerCountdown_500ms = 7200;
@@ -1263,8 +1271,29 @@ static void CheckRadioInterrupts(void)
 
         if (interrupts.sqlFound) {
             g_SquelchLost = false;
+#ifdef ENABLE_MDC1200
+#endif
             BK4819_ToggleGpioOut(BK4819_GPIO6_PIN2_GREEN, false);
         }
+
+#ifdef ENABLE_MDC1200
+        if (interrupts.fskRxSync || interrupts.fskFifoAlmostFull || interrupts.fskRxFinied) {
+            bool signallingOwnsFsk = true;
+#ifdef ENABLE_AIRCOPY
+            if (gScreenToDisplay == DISPLAY_AIRCOPY &&
+                gAircopyState == AIRCOPY_TRANSFER && !AIRCOPY_UsesUart())
+                signallingOwnsFsk = false;
+#endif
+#ifdef ENABLE_FEAT_F4HWN_BEAM
+            if (gBeamActive && gBeamMode == BEAM_MODE_RX &&
+                (gBeamStatus == BEAM_STATUS_RX_WAIT || gBeamStatus == BEAM_STATUS_ERROR))
+                signallingOwnsFsk = false;
+#endif
+            if (signallingOwnsFsk) {
+                solve_sign(interrupts.__raw);
+            }
+        }
+#endif
 
 #if defined(ENABLE_AIRCOPY) || defined(ENABLE_FEAT_F4HWN_BEAM)
         if (interrupts.fskFifoAlmostFull || interrupts.fskRxFinied)

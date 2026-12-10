@@ -31,6 +31,9 @@
 #include "dcs.h"
 #include "driver/bk4819.h"
 #include "driver/py25q16.h"
+#ifdef ENABLE_MDC1200
+#include "app/signalling_codec.h"
+#endif
 #ifdef ENABLE_K10
 #include "app/k10_proto.h"
 #endif
@@ -953,6 +956,18 @@ void RADIO_SetupRegisters(bool switchToForeground)
     RADIO_SetupAGC(gRxVfo->Modulation == MODULATION_AM, false);
     //RADIO_SetupAGC(false, false);
 
+#ifdef ENABLE_MDC1200
+    // Keep the FFSK1200/1800 receive engine armed alongside normal FM RX.
+    // Sync is selected by signalling type; payload bytes are read by solve_sign().
+    {
+        BK4819_PrepareMDC1200Receive();
+        InterruptMask |= BK4819_REG_3F_FSK_RX_SYNC |
+                         BK4819_REG_3F_FSK_RX_FINISHED |
+                         BK4819_REG_3F_FSK_FIFO_ALMOST_FULL;
+        MDC1200_init();
+    }
+#endif
+
     // enable/disable BK4819 selected interrupts
     BK4819_WriteRegister(BK4819_REG_3F, InterruptMask);
 
@@ -1407,6 +1422,9 @@ void RADIO_SendEndOfTransmission(void)
     #endif
 
     BK4819_PlayRoger(Bandwidth);
+#ifdef ENABLE_MDC1200
+    MDC1200_SendPostID();
+#endif
     DTMF_SendEndOfTransmission();
 
     // send the CTCSS/DCS tail tone - allows the receivers to mute the usual FM squelch tail/crash

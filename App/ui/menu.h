@@ -81,6 +81,14 @@ enum
     MENU_UPCODE,
     MENU_DWCODE,
     MENU_PTT_ID,
+#ifdef ENABLE_MDC1200
+    MENU_SIG,
+    MENU_MDC_ID,
+    MENU_MDC_PRE,
+    MENU_MDC_PW,
+    MENU_ID_TAP,
+    MENU_TPT,
+#endif
     MENU_D_ST,
 #ifdef ENABLE_DTMF_CALLING
     MENU_D_RSP,
@@ -271,6 +279,11 @@ extern const char            gSubMenu_D_RSP[4][11];
 #endif
 
 extern const char gSubMenu_PTT_ID[5][15];
+#ifdef ENABLE_MDC1200
+extern const char gSubMenu_SIG[4][15];
+extern const char gSubMenu_MDC_PW[3][8];
+extern const char gSubMenu_TPT[5][15];
+#endif
 #ifdef ENABLE_FEAT_F4HWN
     #ifdef ENABLE_FEAT_F4HWN_LOGO
         extern const char    gSubMenu_PONMSG[6][8];

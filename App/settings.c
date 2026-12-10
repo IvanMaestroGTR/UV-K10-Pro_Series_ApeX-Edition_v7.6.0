@@ -29,6 +29,9 @@
 #endif
 #include "misc.h"
 #include "settings.h"
+#ifdef ENABLE_MDC1200
+#include "app/signalling_codec.h"
+#endif
 #include "ui/menu.h"
 
 #define SETTINGS_SCAN_MIX_ADDR 0x00A170u
@@ -346,7 +349,11 @@ gEeprom.FreqChannel[1]   = IS_FREQ_CHANNEL(Data16[5]) ? Data16[5] : (FREQ_CHANNE
     #ifdef ENABLE_FEAT_F4HWN_AUDIO
         gSetting_set_rxg = (Data[0] < 2) ? Data[0] : true;
     #endif
-    gEeprom.ROGER                          = (Data[1] <  9) ? Data[1] : ROGER_MODE_OFF;
+#ifdef ENABLE_MDC1200
+    gEeprom.ROGER                          = (Data[1] <  5) ? Data[1] : ROGER_MODE_OFF;
+#else
+    gEeprom.ROGER                          = (Data[1] <  2) ? Data[1] : ROGER_MODE_OFF;
+#endif
     gEeprom.REPEATER_TAIL_TONE_ELIMINATION = (Data[2] < 11) ? Data[2] : 0;
     gEeprom.TX_VFO                         = (Data[3] <  2) ? Data[3] : 0;
 #ifdef ENABLE_K10
@@ -614,7 +621,35 @@ gEeprom.FreqChannel[1]   = IS_FREQ_CHANNEL(Data16[5]) ? Data16[5] : (FREQ_CHANNE
         // And set special session settings for actions
         gSetting_set_ptt_session = gSetting_set_ptt;
     #endif
+
+#ifdef ENABLE_MDC1200
+    {
+        uint8_t sig[16];
+        PY25Q16_ReadBuffer(0x00A180u, sig, sizeof(sig));
+        if (sig[0] == 0xA5u) {
+            gEeprom.MDC1200_ID = (uint16_t)sig[2] | ((uint16_t)sig[3] << 8);
+            if (!((gEeprom.MDC1200_ID >= 0x0001u && gEeprom.MDC1200_ID <= 0xD999u) ||
+                  (gEeprom.MDC1200_ID >= 0xE001u && gEeprom.MDC1200_ID <= 0xE999u) ||
+                  gEeprom.MDC1200_ID == 0xFFFFu))
+                gEeprom.MDC1200_ID = 0x1234u;
+            gEeprom.MDC1200_PREAMBLE_DURATION = (sig[4] <= 7u) ? sig[4] : 2u;
+            gEeprom.MDC1200_PREAMBLE_WHEN = (sig[5] <= 2u) ? sig[5] : 0u;
+            gEeprom.ID_TAP = sig[6] == 1u;
+            gEeprom.TALK_PERMIT_TONE = (sig[12] != 0xFFu && sig[12] != TALK_PERMIT_TONE_OFF) ? TALK_PERMIT_TONE_ON : TALK_PERMIT_TONE_OFF;
+        } else {
+            gEeprom.MDC1200_ID = 0x1234u;
+            gEeprom.MDC1200_PREAMBLE_DURATION = 2u;
+            gEeprom.MDC1200_PREAMBLE_WHEN = 0u;
+            gEeprom.ID_TAP = false;
+            gEeprom.TALK_PERMIT_TONE = TALK_PERMIT_TONE_OFF;
+        }
+    }
+#endif
 }
+
+
+
+
 
 #ifdef ENABLE_K10
 /* UV-K10 Pro calibration lives at physical 0x20000 in the stock layout:
@@ -1392,6 +1427,21 @@ void SETTINGS_SaveSettings(void)
     SecBuf[5] = 'X';
     SecBuf[6] = 1;
     PY25Q16_WriteBuffer(SETTINGS_SCAN_MIX_ADDR, SecBuf, 8, false);
+#ifdef ENABLE_MDC1200
+    {
+        uint8_t sig[16];
+        memset(sig, 0xFF, sizeof(sig));
+        sig[0] = 0xA5u;
+        sig[2] = (uint8_t)gEeprom.MDC1200_ID;
+        sig[3] = (uint8_t)(gEeprom.MDC1200_ID >> 8);
+        sig[4] = gEeprom.MDC1200_PREAMBLE_DURATION;
+        sig[5] = gEeprom.MDC1200_PREAMBLE_WHEN;
+        sig[6] = gEeprom.ID_TAP ? 1u : 0u;
+        sig[12] = (uint8_t)gEeprom.TALK_PERMIT_TONE;
+        PY25Q16_WriteBuffer(0x00A180u, sig, sizeof(sig), false);
+    }
+#endif
+
 }
 
 void SETTINGS_SaveChannel(uint16_t Channel, uint8_t VFO, const VFO_Info_t *pVFO, uint8_t Mode)

@@ -23,6 +23,9 @@
 #endif
 #include "app/chFrScanner.h"
 #include "app/dtmf.h"
+#ifdef ENABLE_MDC1200
+#include "app/signalling_codec.h"
+#endif
 
 #ifdef ENABLE_FEAT_F4HWN_BEAM
     #include "app/beam.h"
@@ -1281,6 +1284,12 @@ static void UI_MAIN_DrawAprsLines(bool now)
 
 void UI_MAIN_TimeSlice500ms(void)
 {
+#ifdef ENABLE_MDC1200
+    if (mdc1200_rx_ready_tick_500ms > 0u) {
+        mdc1200_rx_ready_tick_500ms--;
+        gUpdateDisplay = true;
+    }
+#endif
     if(gScreenToDisplay==DISPLAY_MAIN) {
 #ifdef ENABLE_AGC_SHOW_DATA
         UI_MAIN_PrintAGC(true);
@@ -2580,6 +2589,19 @@ void UI_DisplayMain(void)
                 sprintf(String, "%02u:%02u", tm.hour, tm.min);
                 UI_PrintStringSmallNormal(String, LCD_WIDTH - 5 * FONT_SMALL_PITCH, 0, 3);
             }
+        }
+        else
+#endif
+#ifdef ENABLE_MDC1200
+        if (rx && mdc1200_rx_ready_tick_500ms > 0u && gKeypadLocked == 0) {
+            center_line = CENTER_LINE_IN_USE;
+            memcpy(String, "MDC ", 4);
+            String[4] = "0123456789ABCDEF"[(mdc1200_unit_id >> 12) & 0x0F];
+            String[5] = "0123456789ABCDEF"[(mdc1200_unit_id >> 8) & 0x0F];
+            String[6] = "0123456789ABCDEF"[(mdc1200_unit_id >> 4) & 0x0F];
+            String[7] = "0123456789ABCDEF"[mdc1200_unit_id & 0x0F];
+            String[8] = '\0';
+            UI_PrintStringSmallNormal(String, 2, 0, 3);
         }
         else
 #endif

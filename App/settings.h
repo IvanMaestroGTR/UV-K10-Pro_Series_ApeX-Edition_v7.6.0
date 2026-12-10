@@ -166,15 +166,23 @@ enum ACTION_OPT_t {
 enum ROGER_Mode_t {
     ROGER_MODE_OFF = 0,
     ROGER_MODE_ROGER,
-    ROGER_MODE_MDC
-#ifdef N7SIX_APEX
-    // ApeX-only emulated MDC roger variants (MENU > Roger).
-    ,ROGER_MODE_MDC_EP       // Extended Preamble
-    ,ROGER_MODE_MDC_2P       // SelCall 2-Packet
-    ,ROGER_MODE_MDC_EL       // Emergency Loop
+#ifdef ENABLE_MDC1200
+    ROGER_MODE_MDC_PRE,
+    ROGER_MODE_MDC_POST,
+    ROGER_MODE_MDC_BOTH
 #endif
 };
 typedef enum ROGER_Mode_t ROGER_Mode_t;
+
+#ifdef ENABLE_MDC1200
+
+enum TALK_PERMIT_TONE_t {
+    TALK_PERMIT_TONE_OFF = 0,
+    TALK_PERMIT_TONE_ON
+};
+typedef enum TALK_PERMIT_TONE_t TALK_PERMIT_TONE_t;
+#endif
+
 
 enum CHANNEL_DisplayMode_t {
     MDF_FREQUENCY = 0,
@@ -254,6 +262,13 @@ typedef struct {
     uint8_t               AUTO_KEYPAD_LOCK;
     POWER_OnDisplayMode_t POWER_ON_DISPLAY_MODE;
     ROGER_Mode_t          ROGER;
+#ifdef ENABLE_MDC1200
+    uint16_t               MDC1200_ID;
+    uint8_t                MDC1200_PREAMBLE_DURATION;
+    uint8_t                MDC1200_PREAMBLE_WHEN;
+    bool                   ID_TAP;
+    uint8_t                TALK_PERMIT_TONE;
+#endif
     uint8_t               REPEATER_TAIL_TONE_ELIMINATION;
     uint8_t               KEY_1_SHORT_PRESS_ACTION;
     uint8_t               KEY_1_LONG_PRESS_ACTION;

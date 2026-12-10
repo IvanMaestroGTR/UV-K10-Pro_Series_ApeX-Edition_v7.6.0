@@ -26,10 +26,10 @@
 #include "driver/bk4819.h"
 #include "driver/gpio.h"
 #include "driver/system.h"
-#include "driver/systick.h"
-#ifdef N7SIX_APEX
-#include "driver/mdc.h"   // ApeX-only MDC roger variants (own N7SIX copyright)
+#ifdef ENABLE_MDC1200
+#include "driver/mdc.h"
 #endif
+#include "driver/systick.h"
 
 #define PIN_CSN GPIO_MAKE_PIN(GPIOF, LL_GPIO_PIN_9)
 #ifdef ENABLE_K10
@@ -1903,67 +1903,12 @@ static void BK4819_PlayRogerNormal(BK4819_FilterBandwidth_t Bandwidth)
 }
 
 
-void BK4819_PlayRogerMDC(void)
-{
-    struct reg_value {
-        BK4819_REGISTER_t reg;
-        uint16_t value;
-    };
-
-    struct reg_value RogerMDC_Configuration [] = {
-        { BK4819_REG_58, 0x37C3 },  // FSK Enable,
-                                        // RX Bandwidth FFSK 1200/1800
-                                        // 0xAA or 0x55 Preamble
-                                        // 11 RX Gain,
-                                        // 101 RX Mode
-                                        // TX FFSK 1200/1800
-        { BK4819_REG_72, 0x3065 },  // Set Tone-2 to 1200Hz
-        { BK4819_REG_70, 0x00C3 },  // Enable Tone-2 and Set Tone2 Gain
-        { BK4819_REG_5D, 0x0D00 },  // Set FSK data length to 13 bytes
-        { BK4819_REG_59, 0x8068 },  // 4 byte sync length, 6 byte preamble, clear TX FIFO
-        { BK4819_REG_59, 0x0068 },  // Same, but clear TX FIFO is now unset (clearing done)
-        { BK4819_REG_5A, 0x5555 },  // First two sync bytes
-        { BK4819_REG_5B, 0x5555 },  // End of sync bytes. Total 4 bytes: 555555aa
-        { BK4819_REG_5C, 0xAA30 },  // Disable CRC
-    };
-
-    BK4819_SetAF(BK4819_AF_MUTE);
-
-    for (unsigned int i = 0; i < ARRAY_SIZE(RogerMDC_Configuration); i++) {
-        BK4819_WriteRegister(RogerMDC_Configuration[i].reg, RogerMDC_Configuration[i].value);
-    }
-
-    // Send the data from the roger table
-    for (unsigned int i = 0; i < ARRAY_SIZE(FSK_RogerTable); i++) {
-        BK4819_WriteRegister(BK4819_REG_5F, FSK_RogerTable[i]);
-    }
-
-    SYSTEM_DelayMs(20);
-
-    // 4 sync bytes, 6 byte preamble, Enable FSK TX
-    BK4819_WriteRegister(BK4819_REG_59, 0x0868);
-
-    SYSTEM_DelayMs(180);
-
-    // Stop FSK TX, reset Tone-2, disable FSK
-    BK4819_WriteRegister(BK4819_REG_59, 0x0068);
-    BK4819_WriteRegister(BK4819_REG_70, 0x0000);
-    BK4819_WriteRegister(BK4819_REG_58, 0x0000);
-}
-
 void BK4819_PlayRoger(BK4819_FilterBandwidth_t Bandwidth)
 {
-    if (gEeprom.ROGER == ROGER_MODE_ROGER) {
+    // MDC PRE/POST/BOTH signalling is handled by the TrueMDC TX path.
+    // This function only plays the conventional Roger beep.
+    if (gEeprom.ROGER == ROGER_MODE_ROGER)
         BK4819_PlayRogerNormal(Bandwidth);
-    } else if (gEeprom.ROGER == ROGER_MODE_MDC) {
-        BK4819_PlayRogerMDC();
-    }
-#ifdef N7SIX_APEX
-    // ApeX-only MDC roger variants (MDC-EP / MDC-2P / MDC-EL), see driver/mdc.c.
-    else {
-        MDC_PlayApexRoger(Bandwidth);
-    }
-#endif
 }
 
 void BK4819_Enable_AfDac_DiscMode_TxDsp(void)
@@ -2003,3 +1948,26 @@ void BK4819_PlayDTMFEx(bool bLocalLoopback, char Code)
 
     BK4819_ExitTxMute();
 }
+
+#ifdef ENABLE_MDC1200
+void BK4819_PrepareMDC1200Receive(void)
+{
+    const uint16_t syncA = 0x7240u;
+    const uint16_t syncB = 0x99A7u;
+    const uint16_t payloadBytes = MDC1200_FEC_K * 2u;
+    const uint16_t fskReg59 = (1u << 3);
+
+    BK4819_WriteRegister(BK4819_REG_70, 0x00E0u);       /* Tone-2/FSK gain 96 */
+    BK4819_WriteRegister(BK4819_REG_72, scale_freq(1200u));
+    BK4819_WriteRegister(BK4819_REG_58,
+        (1u << 13) | (7u << 10) | (3u << 8) | (1u << 1) | 1u);
+    BK4819_WriteRegister(BK4819_REG_5A, syncA);
+    BK4819_WriteRegister(BK4819_REG_5B, syncB);
+    BK4819_WriteRegister(BK4819_REG_5C, 0x5625u);       /* FSK CRC disabled */
+    BK4819_WriteRegister(BK4819_REG_5E, (64u << 3) | 1u);
+    BK4819_WriteRegister(BK4819_REG_5D, (uint16_t)((payloadBytes - 1u) << 8));
+    BK4819_WriteRegister(BK4819_REG_59, (1u << 15) | (1u << 14) | fskReg59);
+    BK4819_WriteRegister(BK4819_REG_59, (1u << 12) | fskReg59);
+    BK4819_WriteRegister(BK4819_REG_02, 0);
+}
+#endif

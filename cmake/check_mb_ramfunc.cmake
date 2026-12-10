@@ -104,14 +104,14 @@ endforeach()
 # this same input section and their local branches are assembler-resolved.
 file(READ "${MAP}" map_contents)
 string(REGEX MATCH
-    "[^\r\n]*\\.MBRamFunc[^\r\n]*mb_flash\\.c\\.(obj|o)"
+    "[^\r\n]*\\.MBRamFunc[^\r\n]*mb_ramfunc\\.c\\.(obj|o)"
     object_line "${map_contents}")
 if(object_line STREQUAL "")
     message(FATAL_ERROR
-        "check_mb_ramfunc: mb_flash object not found in ${MAP} "
+        "check_mb_ramfunc: mb_ramfunc object not found in ${MAP} "
         "(the overlay safety gate requires a non-LTO input object)")
 endif()
-string(REGEX MATCH "[^ \t]+mb_flash\\.c\\.(obj|o)" object_path "${object_line}")
+string(REGEX MATCH "[^ \t]+mb_ramfunc\\.c\\.(obj|o)" object_path "${object_line}")
 if(NOT IS_ABSOLUTE "${object_path}")
     set(object_path "${BINARY_DIR}/${object_path}")
 endif()

@@ -956,6 +956,7 @@ void RADIO_SetupRegisters(bool switchToForeground)
     RADIO_SetupAGC(gRxVfo->Modulation == MODULATION_AM, false);
     //RADIO_SetupAGC(false, false);
 
+#if 0 /* Temporarily disabled: MDC1200 RX decoder bring-up. */
 #ifdef ENABLE_MDC1200
     if (gRxVfo->Modulation == MODULATION_FM) {
         BK4819_PrepareMDC1200Receive();
@@ -964,6 +965,7 @@ void RADIO_SetupRegisters(bool switchToForeground)
                          BK4819_REG_3F_FSK_FIFO_ALMOST_FULL;
         MDC1200_Init();
     }
+#endif
 #endif
 
     // enable/disable BK4819 selected interrupts

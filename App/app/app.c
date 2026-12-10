@@ -1195,6 +1195,7 @@ static void CheckRadioInterrupts(void)
                 DTMF_HandleRequest();
             }
         }
+#endif
 
         if (interrupts.cssTailFound)
             g_CxCSS_TAIL_Found = true;

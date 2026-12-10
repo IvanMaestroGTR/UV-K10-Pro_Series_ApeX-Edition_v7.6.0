@@ -1410,6 +1410,17 @@ void SETTINGS_SaveSettings(void)
     SecBuf[5] = 'X';
     SecBuf[6] = 1;
     PY25Q16_WriteBuffer(SETTINGS_SCAN_MIX_ADDR, SecBuf, 8, false);
+#ifdef ENABLE_MDC1200
+    {
+        uint8_t sig[16];
+        memset(sig, 0xFF, sizeof(sig));
+        sig[0] = 0xA5u;
+        sig[2] = (uint8_t)gEeprom.MDC1200_ID;
+        sig[3] = (uint8_t)(gEeprom.MDC1200_ID >> 8);
+        sig[4] = gEeprom.MDC1200_PREAMBLE_DURATION;
+        PY25Q16_WriteBuffer(0x00A180u, sig, sizeof(sig), false);
+    }
+#endif
 }
 
 void SETTINGS_SaveChannel(uint16_t Channel, uint8_t VFO, const VFO_Info_t *pVFO, uint8_t Mode)

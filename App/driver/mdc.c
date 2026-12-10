@@ -13,6 +13,7 @@
 uint8_t      mdc1200_op;
 uint8_t      mdc1200_arg;
 uint16_t     mdc1200_unit_id;
+uint8_t      mdc1200_rx_ready_tick_500ms;
 uint8_t      mdc1200_rx_buffer[5 + (MDC1200_FEC_K * 2)];
 unsigned int mdc1200_rx_buffer_index = 0;
 
@@ -337,6 +338,8 @@ void solve_sign(const uint16_t interrupt_bits)
                                          mdc1200_rx_buffer_index,
                                          &mdc1200_op, &mdc1200_arg,
                                          &mdc1200_unit_id)) {
+                mdc1200_rx_ready_tick_500ms = 10;
+                gUpdateDisplay = true;
             }
             mdc1200_rx_buffer_index = 0;
         }

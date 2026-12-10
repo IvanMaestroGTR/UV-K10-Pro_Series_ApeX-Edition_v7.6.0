@@ -172,11 +172,7 @@ void FUNCTION_Transmit()
     BK4819_ToggleGpioOut(BK4819_GPIO5_PIN1_RED, true);
 
     DTMF_Reply();
-#ifdef ENABLE_MDC1200
-    MDC1200_SendPreID();
-    if (gEeprom.BEEP_CONTROL && gEeprom.TALK_PERMIT_TONE != TALK_PERMIT_TONE_OFF)
-        BK4819_PlayTalkPermitToneTx((uint8_t)gEeprom.TALK_PERMIT_TONE, false);
-#endif
+
 
     if (gCurrentVfo->DTMF_PTT_ID_TX_MODE == PTT_ID_APOLLO)
         BK4819_PlaySingleTone(2525, 250, 0, gEeprom.DTMF_SIDE_TONE);

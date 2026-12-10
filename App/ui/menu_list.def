@@ -97,7 +97,6 @@
     MENU_ITEM("MDC ID",      MENU_MDC_ID        )
     MENU_ITEM("MDCPre",     MENU_MDC_PRE       )
     MENU_ITEM("MDC PW",   MENU_MDC_PW        )
-    MENU_ITEM("ID Tap",      MENU_ID_TAP        )
     MENU_ITEM("TPT",         MENU_TPT           )
 #endif
     MENU_ITEM("D ST",        MENU_D_ST          )

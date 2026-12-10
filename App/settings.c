@@ -350,7 +350,7 @@ gEeprom.FreqChannel[1]   = IS_FREQ_CHANNEL(Data16[5]) ? Data16[5] : (FREQ_CHANNE
         gSetting_set_rxg = (Data[0] < 2) ? Data[0] : true;
     #endif
 #ifdef ENABLE_MDC1200
-    gEeprom.ROGER                          = (Data[1] <  5) ? Data[1] : ROGER_MODE_OFF;
+    gEeprom.ROGER                          = (Data[1] <  3) ? Data[1] : ROGER_MODE_OFF;
 #else
     gEeprom.ROGER                          = (Data[1] <  2) ? Data[1] : ROGER_MODE_OFF;
 #endif
@@ -632,13 +632,9 @@ gEeprom.FreqChannel[1]   = IS_FREQ_CHANNEL(Data16[5]) ? Data16[5] : (FREQ_CHANNE
                   gEeprom.MDC1200_ID == 0xFFFFu))
                 gEeprom.MDC1200_ID = 0x1234u;
             gEeprom.MDC1200_PREAMBLE_DURATION = (sig[4] <= 7u) ? sig[4] : 2u;
-            gEeprom.MDC1200_PREAMBLE_WHEN = (sig[5] <= 2u) ? sig[5] : 0u;
-            gEeprom.TALK_PERMIT_TONE = (sig[12] != 0xFFu && sig[12] != TALK_PERMIT_TONE_OFF) ? TALK_PERMIT_TONE_ON : TALK_PERMIT_TONE_OFF;
         } else {
             gEeprom.MDC1200_ID = 0x1234u;
             gEeprom.MDC1200_PREAMBLE_DURATION = 2u;
-            gEeprom.MDC1200_PREAMBLE_WHEN = 0u;
-            gEeprom.TALK_PERMIT_TONE = TALK_PERMIT_TONE_OFF;
         }
     }
 #endif
@@ -1431,8 +1427,6 @@ void SETTINGS_SaveSettings(void)
         sig[2] = (uint8_t)gEeprom.MDC1200_ID;
         sig[3] = (uint8_t)(gEeprom.MDC1200_ID >> 8);
         sig[4] = gEeprom.MDC1200_PREAMBLE_DURATION;
-        sig[5] = gEeprom.MDC1200_PREAMBLE_WHEN;
-        sig[12] = (uint8_t)gEeprom.TALK_PERMIT_TONE;
         PY25Q16_WriteBuffer(0x00A180u, sig, sizeof(sig), false);
     }
 #endif

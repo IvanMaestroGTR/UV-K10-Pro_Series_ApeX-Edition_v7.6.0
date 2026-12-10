@@ -81,6 +81,10 @@ enum
     MENU_UPCODE,
     MENU_DWCODE,
     MENU_PTT_ID,
+#ifdef ENABLE_MDC1200
+    MENU_MDC_ID,
+    MENU_MDC_PRE,
+#endif
     MENU_D_ST,
 #ifdef ENABLE_DTMF_CALLING
     MENU_D_RSP,

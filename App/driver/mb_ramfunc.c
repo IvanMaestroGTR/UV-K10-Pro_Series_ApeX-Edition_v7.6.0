@@ -3,6 +3,7 @@
  * that can execute while internal FLASH is unavailable is kept in .MBRamFunc
  * and audited by check_mb_ramfunc.cmake.
  */
+#include <stddef.h>
 #include <stdint.h>
 #include <stdbool.h>
 

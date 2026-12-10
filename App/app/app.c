@@ -1178,6 +1178,7 @@ static void CheckRadioInterrupts(void)
 //      if (ctcss_shift > 0)
 //          g_CTCSS_Lost = true;
 
+#ifdef ENABLE_DTMF_CALLING
         if (interrupts.dtmf5ToneFound) {    
             const char c = DTMF_GetCharacter(BK4819_GetDTMF_5TONE_Code()); // save the RX'ed DTMF character
             if (c != 0xff) {
@@ -1212,6 +1213,7 @@ static void CheckRadioInterrupts(void)
                 }
             }
         }
+#endif
 
         if (interrupts.cssTailFound)
             g_CxCSS_TAIL_Found = true;
@@ -2284,24 +2286,6 @@ void APP_TimeSlice500ms(void)
 
             cancelUserInputModes();
             gHasVfoBackup = false;
-        }
-    }
-
-    if (gDTMF_RX_live_timeout > 0)
-    {
-        #ifdef ENABLE_RSSI_BAR
-            if (center_line == CENTER_LINE_DTMF_DEC ||
-                center_line == CENTER_LINE_NONE)  // wait till the center line is free for us to use before timing out
-        #endif
-        {
-            if (--gDTMF_RX_live_timeout == 0)
-            {
-                if (gDTMF_RX_live[0] != 0)
-                {
-                    DTMF_clear_input_box_memory();
-                    gUpdateDisplay   = true;
-                }
-            }
         }
     }
 

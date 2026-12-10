@@ -125,7 +125,10 @@ if(ENABLE_LTO)
     # Keep the RAM restore stub out of LTO so its isolated input section
     # can be audited, but size-optimize it independently: its FLASH load image
     # is part of the 120 KiB K10 application budget.
-    set_source_files_properties(${CMAKE_SOURCE_DIR}/App/driver/mb_flash.c
+    # Only the RAM-resident flash copier must remain a plain object for the
+    # relocation safety audit. Keep the rest of mb_flash.c in LTO so slot
+    # validation/management can be size-optimized with the whole program.
+    set_source_files_properties(${CMAKE_SOURCE_DIR}/App/driver/mb_ramfunc.c
         PROPERTIES COMPILE_OPTIONS "-fno-lto;-Oz")
 endif()
 

@@ -167,21 +167,10 @@ enum ROGER_Mode_t {
     ROGER_MODE_OFF = 0,
     ROGER_MODE_ROGER,
 #ifdef ENABLE_MDC1200
-    ROGER_MODE_MDC_PRE,
-    ROGER_MODE_MDC_POST,
-    ROGER_MODE_MDC_BOTH
+    ROGER_MODE_MDC_POST
 #endif
 };
 typedef enum ROGER_Mode_t ROGER_Mode_t;
-
-#ifdef ENABLE_MDC1200
-
-enum TALK_PERMIT_TONE_t {
-    TALK_PERMIT_TONE_OFF = 0,
-    TALK_PERMIT_TONE_ON
-};
-typedef enum TALK_PERMIT_TONE_t TALK_PERMIT_TONE_t;
-#endif
 
 
 enum CHANNEL_DisplayMode_t {
@@ -265,8 +254,6 @@ typedef struct {
 #ifdef ENABLE_MDC1200
     uint16_t               MDC1200_ID;
     uint8_t                MDC1200_PREAMBLE_DURATION;
-    uint8_t                MDC1200_PREAMBLE_WHEN;
-    uint8_t                TALK_PERMIT_TONE;
 #endif
     uint8_t               REPEATER_TAIL_TONE_ELIMINATION;
     uint8_t               KEY_1_SHORT_PRESS_ACTION;

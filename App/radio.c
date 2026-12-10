@@ -30,6 +30,9 @@
 #include "audio.h"
 #include "dcs.h"
 #include "driver/bk4819.h"
+#ifdef ENABLE_MDC1200
+#include "driver/mdc.h"
+#endif
 #include "driver/py25q16.h"
 #ifdef ENABLE_K10
 #include "app/k10_proto.h"
@@ -952,6 +955,16 @@ void RADIO_SetupRegisters(bool switchToForeground)
 
     RADIO_SetupAGC(gRxVfo->Modulation == MODULATION_AM, false);
     //RADIO_SetupAGC(false, false);
+
+#ifdef ENABLE_MDC1200
+    if (gRxVfo->Modulation == MODULATION_FM) {
+        BK4819_PrepareMDC1200Receive();
+        InterruptMask |= BK4819_REG_3F_FSK_RX_SYNC |
+                         BK4819_REG_3F_FSK_RX_FINISHED |
+                         BK4819_REG_3F_FSK_FIFO_ALMOST_FULL;
+        MDC1200_Init();
+    }
+#endif
 
     // enable/disable BK4819 selected interrupts
     BK4819_WriteRegister(BK4819_REG_3F, InterruptMask);

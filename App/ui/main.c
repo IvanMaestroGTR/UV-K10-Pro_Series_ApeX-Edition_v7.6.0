@@ -2619,7 +2619,7 @@ void UI_DisplayMain(void)
         {
 
 #ifdef ENABLE_SHOW_CHARGE_LEVEL
-            else if (gChargingWithTypeC)
+            if (gChargingWithTypeC)
             {   // charging .. show the battery state
                 if (gScreenToDisplay != DISPLAY_MAIN
 #ifdef ENABLE_DTMF_CALLING

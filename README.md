@@ -206,15 +206,14 @@ folders.
 
 ## K10 TrueMDC signalling port (feature branch)
 
-The K10 build on `feature/truemdc-fleetsync-tpt` includes the TrueMDC V1 MDC1200 codec in `App/driver/mdc.c` / `App/driver/mdc.h`, plus the K10 BK4829 FSK FIFO integration and Talk Permit Tone (TPT) support. FleetSync is not included. The Roger menu combines the normal Roger beep with MDC Pre/Post/Both ID modes.
+The K10 build on `feature/truemdc-clean-port` includes the TrueMDC V1 MDC1200 codec in `App/driver/mdc.c` / `App/driver/mdc.h`, plus the K10 BK4829 FSK FIFO integration. FleetSync and Talk Permit Tone are not included. MDC1200 transmission is **POST ID only**; the normal Roger beep remains available.
 
 Menu items added:
 
-- `Roger`: Off, Roger, MDC Pre/Post/Both.
+- `Roger`: Off, Roger, MDC Post.
 - `MDC ID`: four-digit hexadecimal MDC unit ID.
-- `MDCPre` and `MDC PW`: preamble length and placement.
-- `TPT`: Off or On (fixed Motorola TRBO-style tone).
+- `MDCPre`: programmable MDC preamble length (0-7).
 
-MDC1200 and TPT settings are stored in a dedicated 16-byte block beginning at external-flash address `0x00A180`; the existing settings blocks are left intact. The K10 FSK interrupt handler yields the FIFO to AirCopy/BEAM when either transfer is active.
+The MDC ID and preamble length are stored in a dedicated 16-byte block beginning at external-flash address `0x00A180`; the existing settings blocks are left intact. The K10 FSK interrupt handler yields the FIFO to AirCopy/BEAM when either transfer is active.
 
 This is an in-progress hardware port. It has not yet been compiled and tested on a K10 radio; verify the firmware build and check FFSK TX/RX on the bench before relying on it over the air.

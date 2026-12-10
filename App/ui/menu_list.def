@@ -107,7 +107,6 @@
     MENU_ITEM("D Decd",      MENU_D_DCD         )
     MENU_ITEM("D List",      MENU_D_LIST        )
 #endif
-    MENU_ITEM("D Live",      MENU_D_LIVE_DEC    ) // live DTMF decoder
     MENU_ITEM("VOX",         MENU_VOX           )
 #ifdef ENABLE_FEAT_F4HWN
     MENU_ITEM("SysInf",      MENU_VOL           ) // was "VOL"

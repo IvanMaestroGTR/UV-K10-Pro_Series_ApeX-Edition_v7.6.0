@@ -86,7 +86,6 @@ enum
     MENU_MDC_ID,
     MENU_MDC_PRE,
     MENU_MDC_PW,
-    MENU_ID_TAP,
     MENU_TPT,
 #endif
     MENU_D_ST,

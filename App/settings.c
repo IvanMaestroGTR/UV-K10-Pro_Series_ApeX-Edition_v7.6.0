@@ -614,6 +614,24 @@ gEeprom.FreqChannel[1]   = IS_FREQ_CHANNEL(Data16[5]) ? Data16[5] : (FREQ_CHANNE
         // And set special session settings for actions
         gSetting_set_ptt_session = gSetting_set_ptt;
     #endif
+
+#ifdef ENABLE_MDC1200
+    {
+        uint8_t sig[16];
+        PY25Q16_ReadBuffer(0x00A180u, sig, sizeof(sig));
+        if (sig[0] == 0xA5u) {
+            gEeprom.MDC1200_ID = (uint16_t)sig[2] | ((uint16_t)sig[3] << 8);
+            if (!((gEeprom.MDC1200_ID >= 0x0001u && gEeprom.MDC1200_ID <= 0xD999u) ||
+                  (gEeprom.MDC1200_ID >= 0xE001u && gEeprom.MDC1200_ID <= 0xE999u) ||
+                  gEeprom.MDC1200_ID == 0xFFFFu))
+                gEeprom.MDC1200_ID = 0x1234u;
+            gEeprom.MDC1200_PREAMBLE_DURATION = (sig[4] <= 7u) ? sig[4] : 2u;
+        } else {
+            gEeprom.MDC1200_ID = 0x1234u;
+            gEeprom.MDC1200_PREAMBLE_DURATION = 2u;
+        }
+    }
+#endif
 }
 
 #ifdef ENABLE_K10

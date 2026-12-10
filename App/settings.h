@@ -266,7 +266,6 @@ typedef struct {
     uint16_t               MDC1200_ID;
     uint8_t                MDC1200_PREAMBLE_DURATION;
     uint8_t                MDC1200_PREAMBLE_WHEN;
-    bool                   ID_TAP;
     uint8_t                TALK_PERMIT_TONE;
 #endif
     uint8_t               REPEATER_TAIL_TONE_ELIMINATION;

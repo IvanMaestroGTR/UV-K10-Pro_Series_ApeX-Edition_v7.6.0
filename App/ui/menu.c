@@ -567,7 +567,7 @@ static const uint8_t CatAudio[]   = {
 #endif
 };
 static const uint8_t CatRadio[]   = { MENU_SQL, MENU_STE, MENU_RP_STE, MENU_ROGER, MENU_VOX, MENU_TDR };
-static const uint8_t CatDtmf[]    = { MENU_UPCODE, MENU_DWCODE, MENU_D_ST, MENU_D_PRE, MENU_D_LIVE_DEC };
+static const uint8_t CatDtmf[]    = { MENU_UPCODE, MENU_DWCODE, MENU_D_ST, MENU_D_PRE };
 #ifdef ENABLE_K10
 static const uint8_t CatK10[]     = { MENU_K10_GPS, MENU_K10_BLE, MENU_K10_APRS, MENU_K10_CLOCK, MENU_K10_TZ };
 static const uint8_t CatService[] = { MENU_F_LOCK, MENU_BATCAL, MENU_RESET };
@@ -1218,7 +1218,6 @@ void UI_DisplayMenu(void)
 #ifdef ENABLE_DTMF_CALLING
         case MENU_D_DCD:
 #endif
-        case MENU_D_LIVE_DEC:
         #ifdef ENABLE_NOAA
             case MENU_NOAA_S:
         #endif

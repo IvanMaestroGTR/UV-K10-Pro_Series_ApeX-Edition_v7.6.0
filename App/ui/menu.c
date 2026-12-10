@@ -179,13 +179,6 @@ const char gSubMenu_PTT_ID[][15] FW_ASSET =
     "APOLLO\nQUINDAR"
 };
 
-#ifdef ENABLE_MDC1200
-const char gSubMenu_MDC_PW[][8] FW_ASSET = { "PRE", "POST", "BOTH" };
-const char gSubMenu_TPT[][15] FW_ASSET = {
-    "OFF", "ON"
-};
-#endif
-
 const char gSubMenu_PONMSG[][8] FW_ASSET =
 {
 #ifdef ENABLE_FEAT_F4HWN
@@ -217,9 +210,7 @@ const char gSubMenu_ROGER[][9] FW_ASSET =
     "OFF",
     "ROGER",
 #ifdef ENABLE_MDC1200
-    "PRE",
     "POST",
-    "BOTH",
 #endif
 };
 
@@ -1448,12 +1439,6 @@ void UI_DisplayMenu(void)
             break;
 
 #ifdef ENABLE_MDC1200
-        case MENU_MDC_PW:
-            MENU_SET_CHOICES(gSubMenu_MDC_PW);
-            goto copy_menu_choice;
-        case MENU_TPT:
-            MENU_SET_CHOICES(gSubMenu_TPT);
-            goto copy_menu_choice;
         case MENU_MDC_PRE:
             sprintf(String, "%u", (unsigned)gSubMenuSelection);
             break;

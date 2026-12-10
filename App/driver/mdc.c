@@ -59,12 +59,12 @@ static void MDC1200_ErrorCorrection(uint8_t *data)
         const uint8_t input = data[i];
 
         for (unsigned int bit_num = 0; bit_num < 8; bit_num++) {
-            const uint8_t feedback = (uint8_t)(
-                ((shift_reg >> 6) ^ (shift_reg >> 5) ^
-                 (shift_reg >> 2) ^ shift_reg) & 1u);
             unsigned int ones = 0;
 
             shift_reg = (uint8_t)((shift_reg << 1) | ((input >> bit_num) & 1u));
+            const uint8_t feedback = (uint8_t)(
+                ((shift_reg >> 6) ^ (shift_reg >> 5) ^
+                 (shift_reg >> 2) ^ shift_reg) & 1u);
             syndrome = (uint8_t)((syndrome << 1) |
                 ((feedback ^ (data[i + MDC1200_FEC_K] >> bit_num)) & 1u));
 
@@ -251,7 +251,7 @@ void MDC1200_HandleInterrupt(uint16_t interrupt_bits)
 
     if (rx_sync) {
         mdc1200_rx_inverted =
-            (BK4819_ReadRegister(BK4819_REG_0B) & 0x8000u) != 0u;
+            (BK4819_ReadRegister(BK4819_REG_0B) & 0x0080u) != 0u;
         mdc1200_rx_buffer_index = MDC1200_SYNC_BYTES;
         mdc1200_rx_collecting = true;
 

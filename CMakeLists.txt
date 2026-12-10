@@ -99,6 +99,10 @@ target_link_libraries(${EXE_NAME} Core App)
 # to -Os); this changes optimization strategy only, not feature selection.
 if(ENABLE_K10)
     target_compile_options(${EXE_NAME} PRIVATE "$<$<COMPILE_LANGUAGE:C>:-Oz>")
+    # With LTO enabled, GCC performs the final whole-program optimization at
+    # link time. CMAKE_C_FLAGS_RELEASE (-Os) is also present on the link line,
+    # so pass -Oz there as well; otherwise the LTO stage still uses -Os.
+    target_link_options(${EXE_NAME} PRIVATE -Oz)
 endif()
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)

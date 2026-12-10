@@ -94,6 +94,13 @@ add_subdirectory(App)
 
 target_link_libraries(${EXE_NAME} Core App)
 
+# The K10 application is close to its 120 KiB internal-FLASH limit. Use GCC's
+# size-first -Oz for all C translation units in this target (Release defaults
+# to -Os); this changes optimization strategy only, not feature selection.
+if(ENABLE_K10)
+    target_compile_options(${EXE_NAME} PRIVATE "$<$<COMPILE_LANGUAGE:C>:-Oz>")
+endif()
+
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 set(PRINTF_FORMAT_CHECK_ARGS
     --source-root "${CMAKE_SOURCE_DIR}/App"

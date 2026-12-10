@@ -15,6 +15,7 @@ extern const uint8_t mdc1200_sync_suc_xor[5];
 extern uint8_t mdc1200_op;
 extern uint8_t mdc1200_arg;
 extern uint16_t mdc1200_unit_id;
+extern uint8_t mdc1200_rx_ready_tick_500ms;
 extern uint8_t mdc1200_rx_buffer[5 + (MDC1200_FEC_K * 2u)];
 extern unsigned int mdc1200_rx_buffer_index;
 

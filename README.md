@@ -213,7 +213,6 @@ Menu items added:
 - `Roger`: Off, Roger, MDC Pre/Post/Both.
 - `MDC ID`: four-digit hexadecimal MDC unit ID.
 - `MDCPre` and `MDC PW`: preamble length and placement.
-- `ID Tap`: local FFSK monitor during MDC signalling transmission.
 - `TPT`: Off or On (fixed Motorola TRBO-style tone).
 
 MDC1200 and TPT settings are stored in a dedicated 16-byte block beginning at external-flash address `0x00A180`; the existing settings blocks are left intact. The K10 FSK interrupt handler yields the FIFO to AirCopy/BEAM when either transfer is active.

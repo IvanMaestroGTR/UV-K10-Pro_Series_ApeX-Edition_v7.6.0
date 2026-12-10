@@ -322,6 +322,7 @@ if(ENABLE_FEAT_F4HWN_BEAM AND NOT ENABLE_AIRCOPY)
 endif()
 enable_feature(ENABLE_FEAT_F4HWN_MULTIBOOT
     driver/mb_flash.c
+    driver/mb_ramfunc.c
     ui/multiboot.c
 )
 if(ENABLE_FEAT_F4HWN_MULTIBOOT AND NOT ENABLE_FEAT_F4HWN)

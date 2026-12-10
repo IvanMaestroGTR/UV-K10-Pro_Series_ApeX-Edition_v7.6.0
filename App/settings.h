@@ -167,12 +167,6 @@ enum ROGER_Mode_t {
     ROGER_MODE_OFF = 0,
     ROGER_MODE_ROGER,
     ROGER_MODE_MDC
-#ifdef N7SIX_APEX
-    // ApeX-only emulated MDC roger variants (MENU > Roger).
-    ,ROGER_MODE_MDC_EP       // Extended Preamble
-    ,ROGER_MODE_MDC_2P       // SelCall 2-Packet
-    ,ROGER_MODE_MDC_EL       // Emergency Loop
-#endif
 };
 typedef enum ROGER_Mode_t ROGER_Mode_t;
 

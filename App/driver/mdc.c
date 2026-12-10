@@ -36,6 +36,12 @@ void MDC1200_Init(void)
     mdc1200_rx_ready_tick_500ms = 0u;
 }
 
+/* Keep the interrupt entry point link-compatible while the decoder is disabled. */
+void MDC1200_HandleInterrupt(uint16_t interrupt_bits)
+{
+    (void)interrupt_bits;
+}
+
 #if 0 /* Temporarily disabled: MDC1200 sync/FEC/CRC receive decoder and FIFO handler. */
 
 

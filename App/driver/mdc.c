@@ -253,6 +253,7 @@ void MDC1200_HandleInterrupt(uint16_t interrupt_bits)
     const bool rx_finished = (interrupt_bits & BK4819_REG_02_FSK_RX_FINISHED) != 0u;
 
     if (rx_sync) {
+        MDC1200_ResetParser();
         mdc1200_rx_inverted =
             (BK4819_ReadRegister(BK4819_REG_0B) & 0x0080u) != 0u;
         mdc1200_rx_buffer_index = MDC1200_SYNC_BYTES;
@@ -268,6 +269,7 @@ void MDC1200_HandleInterrupt(uint16_t interrupt_bits)
         MDC1200_ReadFifo();
 
     if (rx_finished) {
+        MDC1200_ResetParser();
         mdc1200_rx_buffer_index = 0u;
         mdc1200_rx_collecting = false;
 

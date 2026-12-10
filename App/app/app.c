@@ -65,6 +65,9 @@ int16_t gK10VfoRssi[2] = { -200, -200 };
     #include "driver/bk1080.h"
 #endif
 #include "driver/bk4819.h"
+#ifdef ENABLE_MDC1200
+#include "driver/mdc.h"
+#endif
 #include "driver/gpio.h"
 #include "driver/keyboard.h"
 #include "driver/st7565.h"
@@ -1165,6 +1168,24 @@ static void CheckRadioInterrupts(void)
 
         interrupts.__raw = BK4819_ReadRegister(BK4819_REG_02);
 
+#ifdef ENABLE_MDC1200
+        if (interrupts.fskRxSync || interrupts.fskFifoAlmostFull || interrupts.fskRxFinied) {
+            bool mdcOwnsFsk = true;
+#ifdef ENABLE_AIRCOPY
+            if (gScreenToDisplay == DISPLAY_AIRCOPY &&
+                gAircopyState == AIRCOPY_TRANSFER && !AIRCOPY_UsesUart())
+                mdcOwnsFsk = false;
+#endif
+#ifdef ENABLE_FEAT_F4HWN_BEAM
+            if (gBeamActive && gBeamMode == BEAM_MODE_RX &&
+                (gBeamStatus == BEAM_STATUS_RX_WAIT || gBeamStatus == BEAM_STATUS_ERROR))
+                mdcOwnsFsk = false;
+#endif
+            if (mdcOwnsFsk)
+                MDC1200_HandleInterrupt(interrupts.__raw);
+        }
+#endif
+
         // 0 = no phase shift
         // 1 = 120deg phase shift
         // 2 = 180deg phase shift
@@ -1255,6 +1276,9 @@ static void CheckRadioInterrupts(void)
 
         if (interrupts.sqlLost) {
             g_SquelchLost = true;
+#ifdef ENABLE_MDC1200
+            mdc1200_rx_ready_tick_500ms = 0u;
+#endif
             BK4819_ToggleGpioOut(BK4819_GPIO6_PIN2_GREEN, true);
             #ifdef ENABLE_FEAT_F4HWN_RX_TX_TIMER
                 gRxTimerCountdown_500ms = 7200;

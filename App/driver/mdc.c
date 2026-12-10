@@ -26,28 +26,18 @@
 #define MDC1200_SYNC_BYTES   5u
 #define MDC1200_RX_BYTES     (MDC1200_SYNC_BYTES + MDC1200_CODED_BYTES)
 
-static const uint8_t mdc1200_sync_success_xor[MDC1200_SYNC_BYTES] = {
-    0xFB, 0x72, 0x40, 0x99, 0xA7
-};
-
+/* Keep UI-visible decode state available while RX is temporarily disabled. */
 uint16_t mdc1200_unit_id;
 uint8_t mdc1200_rx_ready_tick_500ms;
 
-static uint8_t mdc1200_rx_buffer[MDC1200_RX_BYTES];
-static uint8_t mdc1200_rx_buffer_index;
-static bool mdc1200_rx_collecting;
-static bool mdc1200_rx_inverted;
+void MDC1200_Init(void)
+{
+    mdc1200_unit_id = 0u;
+    mdc1200_rx_ready_tick_500ms = 0u;
+}
 
-typedef struct {
-    uint64_t shift_reg;
-    uint8_t xor_bit;
-    uint8_t bit_count;
-    uint8_t stage;
-    uint8_t data_index;
-    uint8_t data[MDC1200_CODED_BYTES];
-} MDC1200_RxState_t;
+#if 0 /* Temporarily disabled: MDC1200 sync/FEC/CRC receive decoder and FIFO handler. */
 
-static MDC1200_RxState_t mdc1200_rx;
 
 static void MDC1200_ResetParser(void)
 {
@@ -284,6 +274,8 @@ void MDC1200_HandleInterrupt(uint16_t interrupt_bits)
         }
     }
 }
+
+#endif
 
 static uint16_t MDC1200_ScaleFrequency(uint32_t frequency)
 {

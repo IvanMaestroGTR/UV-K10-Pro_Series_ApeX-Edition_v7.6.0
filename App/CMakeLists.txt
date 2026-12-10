@@ -88,6 +88,12 @@ enable_feature(ENABLE_K10_TX)   # K10 TX path checked against stock 0x8006a98:
                                 # GPIO0 RX off, GPIO3/4 band path, GPIO1 PA on,
                                 # PA6 + GPIO2 audio off; same as K5/K1
 if(ENABLE_K10)
+    # TrueMDC MDC1200 RX decoder is K10-only; keep its size optimization local.
+    target_compile_definitions(App INTERFACE ENABLE_MDC1200)
+    set_source_files_properties(driver/mdc.c PROPERTIES COMPILE_OPTIONS "-Oz")
+    if(NOT ENABLE_AIRCOPY AND NOT ENABLE_UART AND NOT ENABLE_USB)
+        target_sources(App INTERFACE driver/crc.c)
+    endif()
     if(ENABLE_SWD)
         message(FATAL_ERROR "ENABLE_K10: PA13/PA14 are backlight and keypad column, ENABLE_SWD must be OFF.")
     endif()

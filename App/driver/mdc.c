@@ -369,7 +369,7 @@ void MDC1200_SendPostID(void)
     uint8_t packet[MDC1200_RX_BYTES];
     const unsigned int packet_size =
         MDC1200_EncodePacket(packet, 0x01u, 0x00u, gEeprom.MDC1200_ID);
-    uint8_t preamble_cycles = gEeprom.MDC1200_PREAMBLE_DURATION;
+    uint8_t preamble_cycles = (uint8_t)(gEeprom.MDC1200_PREAMBLE_DURATION + 1u);
     uint8_t current_bit = 0u;
     const uint16_t saved_reg30 = BK4819_ReadRegister(BK4819_REG_30);
     const uint16_t reg71_1200 = MDC1200_ScaleFrequency(1200u);
@@ -380,9 +380,7 @@ void MDC1200_SendPostID(void)
     uint32_t accumulator_q8 = 0u;
     uint32_t last;
 
-    /* Zero means the standard preamble only; 2..8 means +1..+7 cycles. */
-    if (preamble_cycles == 0u)
-        preamble_cycles = 1u;
+    /* Stored value 0..7 means standard preamble plus 0..7 repeats. */
     if (preamble_cycles > 8u)
         preamble_cycles = 8u;
 

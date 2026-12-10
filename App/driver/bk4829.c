@@ -27,8 +27,8 @@
 #include "driver/gpio.h"
 #include "driver/system.h"
 #include "driver/systick.h"
-#ifdef N7SIX_APEX
-#include "driver/mdc.h"   // ApeX-only MDC roger variants (own N7SIX copyright)
+#ifdef ENABLE_MDC1200
+#include "driver/mdc.h"
 #endif
 
 #define PIN_CSN GPIO_MAKE_PIN(GPIOF, LL_GPIO_PIN_9)
@@ -1859,6 +1859,30 @@ void BK4819_PrepareFSKReceive(void)
     BK4819_WriteRegister(BK4819_REG_59, 0x3068);
 }
 
+#ifdef ENABLE_MDC1200
+void BK4819_PrepareMDC1200Receive(void)
+{
+    const uint16_t syncA = 0x7240u;
+    const uint16_t syncB = 0x99A7u;
+    const uint16_t payloadBytes = MDC1200_FEC_K * 2u;
+    const uint16_t fskReg59 = (1u << 3);
+
+    BK4819_ResetFSK();
+    BK4819_WriteRegister(BK4819_REG_70, 0x00E0u);
+    BK4819_WriteRegister(BK4819_REG_72, scale_freq(1200u));
+    BK4819_WriteRegister(BK4819_REG_58,
+        (1u << 13) | (7u << 10) | (3u << 8) | (1u << 1) | 1u);
+    BK4819_WriteRegister(BK4819_REG_5A, syncA);
+    BK4819_WriteRegister(BK4819_REG_5B, syncB);
+    BK4819_WriteRegister(BK4819_REG_5C, 0x5625u);
+    BK4819_WriteRegister(BK4819_REG_5E, (64u << 3) | 1u);
+    BK4819_WriteRegister(BK4819_REG_5D, (uint16_t)((payloadBytes - 1u) << 8));
+    BK4819_WriteRegister(BK4819_REG_59, (1u << 15) | (1u << 14) | fskReg59);
+    BK4819_WriteRegister(BK4819_REG_59, (1u << 12) | fskReg59);
+    BK4819_WriteRegister(BK4819_REG_02, 0);
+}
+#endif
+
 static void BK4819_PlayRogerNormal(BK4819_FilterBandwidth_t Bandwidth)
 {
     #if 0
@@ -1958,12 +1982,6 @@ void BK4819_PlayRoger(BK4819_FilterBandwidth_t Bandwidth)
     } else if (gEeprom.ROGER == ROGER_MODE_MDC) {
         BK4819_PlayRogerMDC();
     }
-#ifdef N7SIX_APEX
-    // ApeX-only MDC roger variants (MDC-EP / MDC-2P / MDC-EL), see driver/mdc.c.
-    else {
-        MDC_PlayApexRoger(Bandwidth);
-    }
-#endif
 }
 
 void BK4819_Enable_AfDac_DiscMode_TxDsp(void)

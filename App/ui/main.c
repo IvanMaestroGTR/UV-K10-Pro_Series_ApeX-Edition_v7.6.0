@@ -2608,10 +2608,8 @@ void UI_DisplayMain(void)
 #ifdef ENABLE_RSSI_BAR
         if (rx
 #ifdef ENABLE_K10
-            /* single watch: the centre line always shows the RSSI (refreshed every
-             * 0.5 s like the dual-watch A/B line); live DTMF takes it over */
-            || (isMainOnly() && gCurrentFunction != FUNCTION_TRANSMIT && gKeypadLocked == 0 &&
-                !(gSetting_live_DTMF_decoder && gDTMF_RX_live[0] != 0))
+            /* single watch: keep the centre line on RSSI while idle */
+            || (isMainOnly() && gCurrentFunction != FUNCTION_TRANSMIT && gKeypadLocked == 0)
 #endif
            ) {
             center_line = CENTER_LINE_RSSI;
@@ -2621,52 +2619,9 @@ void UI_DisplayMain(void)
 #endif
         if (rx || gCurrentFunction == FUNCTION_FOREGROUND || gCurrentFunction == FUNCTION_POWER_SAVE)
         {
-            #if 1
-                if (gSetting_live_DTMF_decoder &&
-#ifdef ENABLE_FEAT_F4HWN_FULL_WATCH
-                    gEeprom.DUAL_WATCH != DUAL_WATCH_FULL &&
-#endif
-                    gDTMF_RX_live[0] != 0 && gKeypadLocked == 0)
-                {   // show live DTMF decode
-                    const unsigned int len = strlen(gDTMF_RX_live);
-                    const unsigned int idx = (len > (17 - 5)) ? len - (17 - 5) : 0;  // limit to last 'n' chars
-
-                    if (gScreenToDisplay != DISPLAY_MAIN
-#ifdef ENABLE_DTMF_CALLING
-                        || gDTMF_CallState != DTMF_CALL_STATE_NONE
-#endif
-                        )
-                        return;
-
-                    center_line = CENTER_LINE_DTMF_DEC;
-
-                    sprintf(String, "DTMF %s", gDTMF_RX_live + idx);
-#ifdef ENABLE_FEAT_F4HWN
-                    UI_PrintStringSmallNormal(String, 2, 0, MAIN_CENTER_LN(5, 3));
-#else
-                    UI_PrintStringSmallNormal(String, 2, 0, 3);
-
-#endif
-                }
-            #else
-                if (gSetting_live_DTMF_decoder && gDTMF_RX_index > 0)
-                {   // show live DTMF decode
-                    const unsigned int len = gDTMF_RX_index;
-                    const unsigned int idx = (len > (17 - 5)) ? len - (17 - 5) : 0;  // limit to last 'n' chars
-
-                    if (gScreenToDisplay != DISPLAY_MAIN ||
-                        gDTMF_CallState != DTMF_CALL_STATE_NONE)
-                        return;
-
-                    center_line = CENTER_LINE_DTMF_DEC;
-
-                    sprintf(String, "DTMF %s", gDTMF_RX_live + idx);
-                    UI_PrintStringSmallNormal(String, 2, 0, 3);
-                }
-            #endif
 
 #ifdef ENABLE_SHOW_CHARGE_LEVEL
-            else if (gChargingWithTypeC)
+            if (gChargingWithTypeC)
             {   // charging .. show the battery state
                 if (gScreenToDisplay != DISPLAY_MAIN
 #ifdef ENABLE_DTMF_CALLING

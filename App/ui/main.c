@@ -1284,6 +1284,12 @@ static void UI_MAIN_DrawAprsLines(bool now)
 
 void UI_MAIN_TimeSlice500ms(void)
 {
+#ifdef ENABLE_MDC1200
+    if (mdc1200_rx_ready_tick_500ms > 0u) {
+        mdc1200_rx_ready_tick_500ms--;
+        gUpdateDisplay = true;
+    }
+#endif
     if(gScreenToDisplay==DISPLAY_MAIN) {
 #ifdef ENABLE_AGC_SHOW_DATA
         UI_MAIN_PrintAGC(true);
@@ -2593,6 +2599,19 @@ void UI_DisplayMain(void)
            ) {
             center_line = CENTER_LINE_RSSI;
             DisplayRSSIBar(false);
+        }
+        else
+#endif
+#ifdef ENABLE_MDC1200
+        if (rx && mdc1200_rx_ready_tick_500ms > 0u && gKeypadLocked == 0) {
+            center_line = CENTER_LINE_IN_USE;
+            memcpy(String, "MDC ", 4);
+            String[4] = "0123456789ABCDEF"[(mdc1200_unit_id >> 12) & 0x0F];
+            String[5] = "0123456789ABCDEF"[(mdc1200_unit_id >> 8) & 0x0F];
+            String[6] = "0123456789ABCDEF"[(mdc1200_unit_id >> 4) & 0x0F];
+            String[7] = "0123456789ABCDEF"[mdc1200_unit_id & 0x0F];
+            String[8] = '\\0';
+            UI_PrintStringSmallNormal(String, 2, 0, 3);
         }
         else
 #endif

@@ -209,6 +209,33 @@ if(DEV)
     )
 endif()
 
+# K10 Pro BLE: keep a versioned copy in archive/ (k10pro.v<K10_BLE_VERSION>.bin,
+# -debug with ENABLE_K10_BLE_DEBUG; local only, see .gitignore). Older versions
+# stay; a rebuild of the same version replaces only its own file.
+if(ENABLE_K10)
+    set(K10_VERSION_H "${CMAKE_SOURCE_DIR}/App/version.h")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${K10_VERSION_H}")
+    file(STRINGS "${K10_VERSION_H}" K10_VER_LINE REGEX "#define[ \t]+K10_BLE_VERSION")
+    string(REGEX MATCH "\"([^\"]+)\"" _k10_ver_match "${K10_VER_LINE}")
+    set(K10_BLE_VERSION "${CMAKE_MATCH_1}")
+    if(NOT K10_BLE_VERSION)
+        message(FATAL_ERROR "ENABLE_K10: K10_BLE_VERSION not found in App/version.h")
+    endif()
+    set(K10_ARCHIVE_NAME "k10pro.v${K10_BLE_VERSION}")
+    if(ENABLE_K10_BLE_DEBUG)
+        string(APPEND K10_ARCHIVE_NAME "-debug")   # never over the release build of that version
+    endif()
+    add_custom_command(
+        TARGET ${EXE_NAME}
+        POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_SOURCE_DIR}/archive"
+        COMMAND ${CMAKE_COMMAND} -E copy
+                "${CMAKE_CURRENT_BINARY_DIR}/${EXE_NAME}.bin"
+                "${CMAKE_SOURCE_DIR}/archive/${K10_ARCHIVE_NAME}.bin"
+        COMMENT "Preparing archive/${K10_ARCHIVE_NAME}.bin"
+    )
+endif()
+
 # Generate .hex file
 add_custom_command(
     TARGET ${EXE_NAME}

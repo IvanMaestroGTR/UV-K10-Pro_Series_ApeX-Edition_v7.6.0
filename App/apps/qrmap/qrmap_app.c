@@ -34,8 +34,8 @@
  * (qr.c), 2 pixels per module: 58 x 58 pixels over the whole LCD height,
  * status line included, about 13 mm wide.
  *
- * EXIT launches the sender again (handoff, no payload), which is how EPIRB
- * 406 comes back. A long EXIT press ends the chain on the main screen.
+ * EXIT launches the sender again (handoff, no payload), which is how Sonde
+ * RS41 comes back. A long EXIT press ends the chain on the main screen.
  *
  * Keys: UP/DOWN  format   1-5  format directly   EXIT  back to the sender
  */

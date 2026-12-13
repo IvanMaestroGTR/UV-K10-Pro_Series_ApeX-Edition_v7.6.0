@@ -1248,8 +1248,16 @@ void UI_MAIN_TimeSlice10ms(void)
 static bool aprs_lines_on;
 static void UI_MAIN_DrawAprsLines(bool now)
 {
-    char t[16];
+    char call[12], dist[12], t[16];
     memset(gFrameBuffer[4], 0, 2u * LCD_WIDTH);
+    for (uint8_t k = 0; k < 2; k++) {            /* last stations heard with a position */
+        if (!K10_APRS_LastRow(k, call, dist))
+            break;
+        (k ? UI_PrintStringSmallNormal : UI_PrintStringSmallBold)(call, 2, 0, (uint8_t)(4 + k));
+        const uint8_t n = (uint8_t)strlen(dist);
+        if (n)
+            UI_PrintStringSmallNormal(dist, (uint8_t)(LCD_WIDTH - n * FONT_SMALL_PITCH), 0, (uint8_t)(4 + k));
+    }
 #ifdef ENABLE_SCAN_RANGES
     const bool time_ln = !gScanRangeStart;       /* scan range: line 6 holds its sub-tone */
 #else
@@ -1262,13 +1270,6 @@ static void UI_MAIN_DrawAprsLines(bool now)
         K10_Clock_Split(K10_Clock_Local(), &tm);
         sprintf(t, "%02u-%02u %02u:%02u", tm.month, tm.day, tm.hour, tm.min);
         UI_PrintStringSmallNormal(t, 2, 0, 6);
-    }
-    {
-        char c[22], p[22];                       /* the last APRS station heard with a position */
-        if (K10_AprsRx_LastLines(c, p)) {
-            UI_PrintStringSmallNormal(c, 2, 0, 4);
-            UI_PrintStringSmallNormal(p, 2, 0, 5);
-        }
     }
     aprs_lines_on = true;
     if (now) {
@@ -1290,7 +1291,7 @@ void UI_MAIN_TimeSlice500ms(void)
         /* single watch: RSSI also refreshed while idle, the time line follows */
         if (!FUNCTION_IsRx() && center_line == CENTER_LINE_RSSI && !gUpdateDisplay)
             DisplayRSSIBar(true);
-        if (aprs_lines_on)
+        if (aprs_lines_on && !gUpdateDisplay)
             UI_MAIN_DrawAprsLines(true);
 #endif
 

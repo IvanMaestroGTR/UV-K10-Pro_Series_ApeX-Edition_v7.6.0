@@ -114,6 +114,9 @@ static struct {
     int8_t   tw;
     bool     running, redraw;          /* redraw: draw() at the next loop         */
     bool     fArm;                     /* F pressed: the next adjustment goes down */
+#ifdef APP_K10
+    bool     k10;                      /* the K10 APRS service is there           */
+#endif
     uint8_t  hemi, ssid, path, sym;
     uint8_t  tick;                     /* loops since the last draw()             */
     uint8_t  top, lim, vrow;           /* scroll (px) and its limit, row being drawn */
@@ -252,7 +255,13 @@ static void coordDigits(uint8_t *d,uint32_t cas,bool longitude){
 static void applyLivePosition(void){
     const app_api_t *A=g.A;
     app_gps_position_t p;
+#ifdef APP_K10
+    /* K10: the menu APRSPs picks GNSS / FIX / BT; FIX, nothing, or an older
+     * firmware without the service: the profile's position */
+    if(!g.k10 || !A->k10_aprs(APP_K10_APRS_POSITION,&p,0)) return;
+#else
     if(A->api_level<APP_API_GPS || !A->gps_position || !A->gps_position(&p)) return;
+#endif
     uint32_t lat=p.lat_cas<0?(uint32_t)-p.lat_cas:(uint32_t)p.lat_cas;
     uint32_t lon=p.lon_cas<0?(uint32_t)-p.lon_cas:(uint32_t)p.lon_cas;
     coordDigits(g.pos,lat,false);
@@ -485,6 +494,9 @@ static void send(void){
 
     if(g.sent<9999u) g.sent++;
     g.status=ST_IDLE;
+#ifdef APP_K10
+    if(g.k10) A->k10_aprs(APP_K10_APRS_LOG_TX,g.frm,(uint16_t)(g.flen-2u));   /* into the radio's APRS log */
+#endif
 }
 
 /* ---- input ---- */
@@ -567,6 +579,13 @@ void app_main(const app_api_t *api){
         if(c[c[0]==CFG_A8?11u:3u]==CW_COMPACT) g.cw=CW_COMPACT;
         if(c[0]==CFG_MAGIC && c[4]<IV_COUNT) g.iv=c[4];
     }
+#ifdef APP_K10
+    g.k10=api->api_size>=APP_API_SIZE_K10_APRS;
+    if(g.k10 && api->k10_aprs(APP_K10_APRS_ONESHOT,0,0)){  /* side key APRS: one frame, back */
+        send();                  /* shows the sending screen meanwhile */
+        if(g.status==ST_IDLE) return;   /* refused: stay, the reason is on screen */
+    }
+#endif
     if(profileOk){ applyLivePosition(); build(); }
     if(!g.flen) g.status=ST_NOCALL;
     api->backlight_on();

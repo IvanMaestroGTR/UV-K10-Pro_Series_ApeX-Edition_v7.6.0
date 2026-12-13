@@ -147,6 +147,7 @@ enum BacklightOnRxTx_t gSetting_backlight_on_tx_rx;
 #ifdef ENABLE_K10
     bool          gSetting_k10_gps = 0;
     bool          gSetting_k10_ble = 0;
+    uint8_t       gSetting_k10_aprs_pos = 0;   /* APRS TX position: 0 GNSS, 1 FIX, 2 BT */
 #endif
     bool          gSetting_set_ptt_session;
     #ifdef ENABLE_FEAT_F4HWN_DEBUG
@@ -242,7 +243,7 @@ int16_t           gVFO_RSSI[2];
 uint8_t           gVFO_RSSI_bar_level[2];
 
 uint8_t           gReducedService;
-volatile uint8_t  gBatteryVoltageIndex;
+uint8_t           gBatteryVoltageIndex;
 bool              gCssBackgroundScan;
 
 volatile bool     gScheduleScanListen = true;

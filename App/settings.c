@@ -173,11 +173,6 @@ void SETTINGS_InitEEPROM(void)
         }
     }
 
-    /* CRC-32 integrity check: if the stored settings are corrupt, individual
-     * field validation below still applies range checks, but the next
-     * SETTINGS_SaveSettings() will write a fresh CRC. */
-    (void)SETTINGS_VerifyCrc();
-
     // 0E70..0E77
     PY25Q16_ReadBuffer(0x00A000, Data, 8);
     #ifdef ENABLE_FEAT_F4HWN_AUDIO
@@ -226,7 +221,7 @@ void SETTINGS_InitEEPROM(void)
         gEeprom.TAIL_TONE_ELIMINATION = Data[6] & 0x01;
         gSetting_set_nfm = (Data[6] >> 1) & 0x01;
         #ifdef ENABLE_FEAT_F4HWN_RESUME_STATE
-            gEeprom.VFO_OPEN = ((Data[6] >> 2) & 0x01) != 0;
+            gEeprom.VFO_OPEN = ((Data[6] >> 2) & 0x01) != 0 ? true : true;
         #endif
     #else
         gEeprom.TAIL_TONE_ELIMINATION = (Data[6] < 2) ? Data[6] : false;
@@ -351,11 +346,7 @@ gEeprom.FreqChannel[1]   = IS_FREQ_CHANNEL(Data16[5]) ? Data16[5] : (FREQ_CHANNE
     #ifdef ENABLE_FEAT_F4HWN_AUDIO
         gSetting_set_rxg = (Data[0] < 2) ? Data[0] : true;
     #endif
-#ifdef N7SIX_APEX
-    gEeprom.ROGER                          = (Data[1] <  6) ? Data[1] : ROGER_MODE_OFF;
-#else
     gEeprom.ROGER                          = (Data[1] <  3) ? Data[1] : ROGER_MODE_OFF;
-#endif
     gEeprom.REPEATER_TAIL_TONE_ELIMINATION = (Data[2] < 11) ? Data[2] : 0;
     gEeprom.TX_VFO                         = (Data[3] <  2) ? Data[3] : 0;
 #ifdef ENABLE_K10
@@ -512,11 +503,11 @@ gEeprom.FreqChannel[1]   = IS_FREQ_CHANNEL(Data16[5]) ? Data16[5] : (FREQ_CHANNE
             if (att->__val == 0xFFFF) {
                 att->__val = 0;
                 att->band = 0x7;
-                MR_SetChannelAttributes(i, att);  // Save channel attributes
+                MR_SetChannelAttributes(i, att);  // ⭐ IMPORTANT: Sauvegarder!
             }
             else {
                 att->exclude = 0;
-                MR_SetChannelAttributes(i, att);  // Save channel attributes
+                MR_SetChannelAttributes(i, att);  // ⭐ IMPORTANT: Sauvegarder!
             }
         }
     }
@@ -586,11 +577,13 @@ gEeprom.FreqChannel[1]   = IS_FREQ_CHANNEL(Data16[5]) ? Data16[5] : (FREQ_CHANNE
 #endif
 #ifdef ENABLE_K10
         /* K10: Data[0]/Data[1] store Side Key 3 short/long press actions */
-        gEeprom.KEY_1_SHORT_PRESS_ACTION = (Data[0] < ACTION_OPT_LEN) ? Data[0] : ACTION_OPT_BEACON;
-        gEeprom.KEY_1_LONG_PRESS_ACTION  = (Data[1] < ACTION_OPT_LEN) ? Data[1] : ACTION_OPT_GPS;
+        gEeprom.KEY_3_SHORT_PRESS_ACTION = (Data[0] < ACTION_OPT_LEN) ? Data[0] : ACTION_OPT_APRS;
+        gEeprom.KEY_3_LONG_PRESS_ACTION  = (Data[1] < ACTION_OPT_LEN) ? Data[1] : ACTION_OPT_APRS_LOG;
         /* K10: bit 7 of this byte = BLE on (the lock mode only uses low bits) */
         gSetting_k10_ble = (Data[2] != 0xFF) && (Data[2] & 0x80);
-        gSetting_set_lck = ((Data[2] & 0x7F) < SET_LCK_LEN) ? (Data[2] & 0x7F) : SET_LCK_KEYS;
+        /* bits 6..5: APRS TX position source (0 GNSS, 1 FIX, 2 BT; erased = GNSS) */
+        gSetting_k10_aprs_pos = (Data[2] == 0xFF || ((Data[2] >> 5) & 3u) > 2u) ? 0 : (uint8_t)((Data[2] >> 5) & 3u);
+        gSetting_set_lck = ((Data[2] & 0x1F) < SET_LCK_LEN) ? (Data[2] & 0x1F) : SET_LCK_KEYS;
 #else
         gSetting_set_lck = (Data[2] < SET_LCK_LEN) ? Data[2] : SET_LCK_KEYS;
 #endif
@@ -639,12 +632,12 @@ gEeprom.FreqChannel[1]   = IS_FREQ_CHANNEL(Data16[5]) ? Data16[5] : (FREQ_CHANNE
 #define K10_CAL_MAGIC_ADDR 0x010200u   /* in the mirror sector, after the 512 B */
 static const uint8_t K10_CAL_MAGIC[8] = { 'K','1','0','C','A','L', 0x01, 0x00 };
 
-int SETTINGS_K10_SquelchValue(const uint8_t rec[12], unsigned i, unsigned level)
+uint8_t SETTINGS_K10_SquelchValue(const uint8_t rec[12], unsigned i, unsigned level)
 {
     int v = (int)rec[2 * i] + (int8_t)rec[2 * i + 1] * ((int)level - 1);
     if (v < 0)   v = 0;
     if (v > 127) v = 127;
-    return v;
+    return (uint8_t)v;
 }
 
 static void SETTINGS_K10_InitCalibration(void)
@@ -710,38 +703,17 @@ void SETTINGS_LoadCalibration(void)
     PY25Q16_ReadBuffer(0x010000 + 0x140, gBatteryCalibration, 12);
     if (gBatteryCalibration[0] >= 5000)
     {
-        // K10 defaults: the stock K5/K1 block is invalid/erased. The K10 uses
-        // a different voltage divider, so provide K10-appropriate raw ADC
-        // thresholds (0-4095). At 8V the K10 ADC reads roughly 1700-1900.
-        gBatteryCalibration[0] = 1500;  // ~6.5V empty / blinking
-        gBatteryCalibration[1] = 1650;  // ~6.9V low threshold
-        gBatteryCalibration[2] = 1800;  // ~7.3V
-        gBatteryCalibration[3] = 2000;  // divisor
-        gBatteryCalibration[4] = 2050;  // ~7.8V
-        gBatteryCalibration[5] = 2300;  // overvoltage reference
+        gBatteryCalibration[0] = 1900;
+        gBatteryCalibration[1] = 2000;
     }
-    else
-    {
-        // Stock block present but mirrored from K5/K1. Ensure the thresholds
-        // that lack defaults are populated with K10-safe values so an
-        // erased/0xFFFF entry never triggers a false low-battery on 8V.
-        if (gBatteryCalibration[0] >= 4096u) gBatteryCalibration[0] = 1500; // ~6.5V empty
-        if (gBatteryCalibration[1] >= 4096u) gBatteryCalibration[1] = 1650; // ~6.9V low threshold
-        if (gBatteryCalibration[2] >= 4096u) gBatteryCalibration[2] = 1800;
-        if (gBatteryCalibration[4] >= 4096u) gBatteryCalibration[4] = 2050;
-    }
-    // A wiped calibration zone leaves gBatteryCalibration[3] invalid. It is
-    // the divisor of the battery-voltage computation; a bad value collapses
-    // the reading to "critical". Fall back to a nominal value (RAM only).
+    // A wiped calibration zone (0x0000 / 0xFFFF) leaves gBatteryCalibration[3]
+    // invalid. As it is the divisor of the battery-voltage computation, that
+    // collapses the reading to "critical" and can trap the radio in reduced
+    // service -> reset (reboot loop). Fall back to a nominal value (RAM only).
+    // Bounds match the MENU_BATCAL accepted range [1500, 3500] so a legitimate
+    // calibration is never overwritten.
     if (gBatteryCalibration[3] < 1500 || gBatteryCalibration[3] > 3500)
         gBatteryCalibration[3] = 2000;
-    // Sanity-check the low/empty thresholds: a corrupted or erased value
-    // below 500 or above 4000 would make every reading look "low". Fall back
-    // to K10 defaults (RAM only; not persisted).
-    if (gBatteryCalibration[0] < 500u || gBatteryCalibration[0] > 4000u)
-        gBatteryCalibration[0] = 1500;
-    if (gBatteryCalibration[1] < 500u || gBatteryCalibration[1] > 4000u)
-        gBatteryCalibration[1] = 1650;
     gBatteryCalibration[5] = 2300;
 
     #ifdef ENABLE_VOX
@@ -1381,13 +1353,14 @@ void SETTINGS_SaveSettings(void)
 #endif
 
 #ifdef ENABLE_K10
-    State[0] = gEeprom.KEY_1_SHORT_PRESS_ACTION;
-    State[1] = gEeprom.KEY_1_LONG_PRESS_ACTION;
+    State[0] = gEeprom.KEY_3_SHORT_PRESS_ACTION;
+    State[1] = gEeprom.KEY_3_LONG_PRESS_ACTION;
 #endif
     State[2] = gSetting_set_lck;
 #ifdef ENABLE_K10
     if (gSetting_k10_ble)
         State[2] |= 0x80;
+    State[2] |= (uint8_t)((gSetting_k10_aprs_pos & 3u) << 5);
 #endif
 #ifdef ENABLE_FEAT_F4HWN_SET_FNT
     State[3] = gSetting_set_fnt;
@@ -1422,62 +1395,6 @@ void SETTINGS_SaveSettings(void)
     SecBuf[5] = 'X';
     SecBuf[6] = 1;
     PY25Q16_WriteBuffer(SETTINGS_SCAN_MIX_ADDR, SecBuf, 8, false);
-
-    /* Write a CRC-32 over the settings blocks so corruption is detected
-     * at the next boot. */
-    {
-        uint32_t crc = SETTINGS_Crc32Settings();
-        PY25Q16_WriteBuffer(SETTINGS_SETTINGS_CRC_ADDR, (uint8_t *)&crc, 4, false);
-    }
-}
-
-uint32_t SETTINGS_Crc32Settings(void)
-{
-    uint32_t crc = 0xFFFFFFFFu;
-    uint8_t  buf[64];
-
-    /* CRC over 0x00A000 .. 0x00A180, skipping the CRC field itself. */
-    for (uint32_t addr = 0x00A000u; addr < 0x00A180u; addr += sizeof(buf))
-    {
-        uint32_t n = 0x00A180u - addr;
-        if (n > sizeof(buf)) n = sizeof(buf);
-
-        /* Skip the 4-byte CRC field at SETTINGS_SETTINGS_CRC_ADDR. */
-        if (addr < SETTINGS_SETTINGS_CRC_ADDR &&
-            addr + sizeof(buf) > SETTINGS_SETTINGS_CRC_ADDR)
-        {
-            uint32_t before = SETTINGS_SETTINGS_CRC_ADDR - addr;
-            PY25Q16_ReadBuffer(addr, buf, before);
-            for (uint32_t i = 0; i < before; i++)
-            {
-                crc ^= buf[i];
-                for (int k = 0; k < 8; k++)
-                    crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
-            }
-            addr += before - 1u;  /* loop adds sizeof(buf), back up by the skip */
-            /* skip 4 bytes */
-            addr += 3u;
-            continue;
-        }
-
-        PY25Q16_ReadBuffer(addr, buf, n);
-        for (uint32_t i = 0; i < n; i++)
-        {
-            crc ^= buf[i];
-            for (int k = 0; k < 8; k++)
-                crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
-        }
-    }
-    return crc ^ 0xFFFFFFFFu;
-}
-
-bool SETTINGS_VerifyCrc(void)
-{
-    uint32_t stored;
-    PY25Q16_ReadBuffer(SETTINGS_SETTINGS_CRC_ADDR, (uint8_t *)&stored, 4);
-    if (stored == 0xFFFFFFFFu)
-        return false;   /* never written */
-    return stored == SETTINGS_Crc32Settings();
 }
 
 void SETTINGS_SaveChannel(uint16_t Channel, uint8_t VFO, const VFO_Info_t *pVFO, uint8_t Mode)

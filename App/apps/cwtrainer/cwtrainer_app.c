@@ -16,6 +16,7 @@
 #define GPIO_INPUT (*(volatile uint32_t *)0x50000010u)
 #define USB_CLOCK (*(volatile uint32_t *)0x4002103Cu)
 #define GPIOB_INPUT (*(volatile const uint32_t *)0x50000410u)
+#define GPIOC_INPUT (*(volatile const uint32_t *)0x50000810u)
 static uint32_t irqSave(void)
 {
     uint32_t p;
@@ -498,7 +499,11 @@ void app_main(const app_api_t *api)
         }else g.exitHeld=false;
         uint32_t now = A->cycles_48mhz();
         uint8_t p = contacts();
+#ifdef APP_K10
+        bool ptt=!(GPIOC_INPUT&(1u<<13));   /* UV-K10 Pro: PTT on PC13 */
+#else
         bool ptt=!(GPIOB_INPUT&(1u<<10));
+#endif
         if(!ptt)g.pttReady=true;
         /* PB10 is read-only. STRAIGHT combines both local contacts; iambic
          * modes deliberately ignore PTT, so their event streams cannot mix. */

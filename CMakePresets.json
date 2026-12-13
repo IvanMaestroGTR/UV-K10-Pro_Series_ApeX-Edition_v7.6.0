@@ -128,17 +128,16 @@
                 "ENABLE_UART_RW_BK_REGS": true,
                 "ENABLE_NO_HEAP": true,
                 "ENABLE_FMRADIO": true,
-                "ENABLE_FEAT_F4HWN_OVERLAY_APPS": false,
-                "ENABLE_FEAT_F4HWN_OVERLAY_INFO": false,
+                "ENABLE_FEAT_F4HWN_OVERLAY_APPS": true,
+                "ENABLE_FEAT_F4HWN_OVERLAY_INFO": true,
+                "ENABLE_FEAT_F4HWN_OVERLAY_BEAM": true,
                 "ENABLE_FEAT_F4HWN_MULTIBOOT": true,
                 "ENABLE_FEAT_F4HWN_MULTIBOOT_HOT_CFG": true,
                 "ENABLE_FEAT_F4HWN_MULTIBOOT_OVERLAY": true,
                 "ENABLE_FLASHLIGHT": false,
                 "ENABLE_SWD": false,
-                "EDITION_STRING": "ApeXLabs",
-    "AUTHOR_STRING_2": "N7SIX",
-    "VERSION_STRING_2": "v7.6.0",
-                "TARGET": "n7six.ApeXLabs.k10"
+                "EDITION_STRING": "K10",
+                "TARGET": "f4hwn.k10"
             }
         },
         {
@@ -204,14 +203,6 @@
                 "ENABLE_FEAT_F4HWN_EXT_FLASH_RW": true,
                 "EDITION_STRING": "Service",
                 "TARGET": "f4hwn.service"
-            }
-        },
-        {
-            "name": "ApeXLabs",
-            "inherits": "default",
-            "cacheVariables": {
-                "EDITION_STRING": "ApeXLabs",
-                "TARGET": "n7six.ApeXLabs"
             }
         }
     ],

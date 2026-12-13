@@ -43,11 +43,7 @@ enum BEEP_Type_t
     BEEP_500HZ_30MS,
     BEEP_600HZ_30MS,
 #endif
-    BEEP_880HZ_60MS_TRIPLE_BEEP,
-    BEEP_ROGER_MDC,      // Roger beep with MDC tone
-    BEEP_ROGER_MDC_EP,   // Roger + MDC Extended Preamble
-    BEEP_ROGER_MDC_2P,   // Roger + MDC 2-Packet
-    BEEP_ROGER_MDC_EL    // Roger + MDC Emergency Loop
+    BEEP_880HZ_60MS_TRIPLE_BEEP
 };
 
 typedef enum BEEP_Type_t BEEP_Type_t;

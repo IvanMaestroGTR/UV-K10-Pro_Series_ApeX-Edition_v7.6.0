@@ -685,17 +685,6 @@ def dsc_audio():
     return rx.channel(rx.sine_wave(dsc.bits(dsc.TEST_CALLS["distress"])), "std", 300), rx.FS_ADC
 
 
-def epirb_audio():
-    """One 406 MHz distress beacon burst (long frame, location protocol)."""
-    frame = test_module("epirb406", "frame406").build()
-    with tempfile.TemporaryDirectory() as d:
-        out = os.path.join(d, "burst.u16")
-        subprocess.run([sys.executable, "-B", os.path.join(HERE, "epirb406", "test", "gen406.py"),
-                        "--frame", frame, "--out", out], check=True)
-        raw = open(out, "rb").read()
-    return list(struct.unpack(f"<{len(raw) // 2}H", raw)), 9600
-
-
 def logo_pages(path):
     """A 128 x 64 boot logo PNG as the radio stores it (8 pages of 128 column
     bytes, bit 0 on top): dark opaque pixels lit. Needs Pillow."""
@@ -812,8 +801,6 @@ SCENARIOS = {
     "acarsrx": dict(shots=[("main", 3000)], audio=acars_audio, freq=13152500, rssi=steady_rssi(-94)),
     "atisrx": dict(shots=[("main", 4000)], audio=atis_audio, freq=15665000, rssi=steady_rssi(-86)),
     "atisdscrx": dict(shots=[("main", 5000)], audio=dsc_audio, freq=15652500, rssi=steady_rssi(-83)),
-    "epirb406": dict(shots=[("main", 3500)], audio=epirb_audio, freq=40602500,
-                     rssi=burst_rssi(800, 700)),   # audio_at + gen406's 300 ms gap
     # MENU sends the boot logo (the F4HWN one) in Robot 36 (config: 1-bit
     # rendering, mode 0, speaker off, no saved picture); shot once it is sent.
     "sstv": dict(shots=[("sent", 41000)], keys=presses(1000, "MENU"), freq=14450000,

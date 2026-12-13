@@ -20,13 +20,6 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/* N7SIX_APEXLABS implies N7SIX_APEX for ApeXLabs-specific features */
-#ifdef N7SIX_APEXLABS
-#ifndef N7SIX_APEX
-#define N7SIX_APEX
-#endif
-#endif
-
 #include "frequencies.h"
 #include <helper/battery.h>
 #include "radio.h"
@@ -35,12 +28,6 @@
 /* Shared PY25Q16 locations for the two configurable boot-message lines. */
 #define SETTINGS_BOOT_MESSAGE_LINE1_ADDR 0x00A0C8u
 #define SETTINGS_BOOT_MESSAGE_LINE2_ADDR 0x00A0D8u
-
-/* CRC-32 over the settings blocks (0x00A000-0x00A0FF, 0x00A130-0x00A160,
- * 0x00A170-0x00A178). Stored at SETTINGS_SETTINGS_CRC_ADDR so a corrupt
- * settings block is detected at load time and defaults are re-seeded. */
-#define SETTINGS_SETTINGS_CRC_ADDR 0x00A178u
-#define SETTINGS_CRC_BLOCK_SIZE    0x180u   /* 0x00A000..0x00A180 */
 
 enum POWER_OnDisplayMode_t {
 #ifdef ENABLE_FEAT_F4HWN
@@ -147,14 +134,12 @@ enum ACTION_OPT_t {
     ACTION_OPT_REMOVE_OFFSET  = 21,
     ACTION_OPT_FOXHUNT        = 22,
     ACTION_OPT_BEACON         = 23,
-
-    /* Preset-specific actions keep their IDs even when not compiled. */
     ACTION_OPT_TONECALL       = 24,
-    ACTION_OPT_SPECTRUM       = 25,
-    ACTION_OPT_GPS            = 26,
-    ACTION_OPT_BLE            = 27,
-    ACTION_OPT_APRS_POS       = 28,
-    ACTION_OPT_APRS_SMS       = 29,
+    ACTION_OPT_SPECTRUM       = 25,   /* resident spectrum (ENABLE_SPECTRUM) */
+    ACTION_OPT_GPS            = 26,   /* UV-K10 Pro: toggle the built-in GNSS */
+    ACTION_OPT_BLE            = 27,   /* UV-K10 Pro: toggle the BLE module */
+    ACTION_OPT_APRS           = 28,   /* UV-K10 Pro: APRS TX sends one frame (stock APRS POS) */
+    ACTION_OPT_APRS_LOG       = 29,   /* UV-K10 Pro: received / sent APRS frames */
 
     ACTION_OPT_LEN            = 30
 };
@@ -173,12 +158,6 @@ enum ROGER_Mode_t {
     ROGER_MODE_OFF = 0,
     ROGER_MODE_ROGER,
     ROGER_MODE_MDC
-#ifdef N7SIX_APEX
-    // ApeX-only emulated MDC roger variants (MENU > Roger).
-    ,ROGER_MODE_MDC_EP       // Extended Preamble
-    ,ROGER_MODE_MDC_2P       // SelCall 2-Packet
-    ,ROGER_MODE_MDC_EL       // Emergency Loop
-#endif
 };
 typedef enum ROGER_Mode_t ROGER_Mode_t;
 
@@ -318,6 +297,10 @@ typedef struct {
     uint8_t               field79_0x97;
 
     uint8_t               KEY_M_LONG_PRESS_ACTION;
+#ifdef ENABLE_K10
+    uint8_t               KEY_3_SHORT_PRESS_ACTION;
+    uint8_t               KEY_3_LONG_PRESS_ACTION;
+#endif
     uint8_t               BACKLIGHT_MIN;
     uint8_t               BACKLIGHT_MAX;
     BATTERY_Type_t        BATTERY_TYPE;
@@ -354,6 +337,9 @@ void     SETTINGS_InitEEPROM(bool preserve_display_mode);
 void     SETTINGS_InitEEPROM(void);
 #endif
 void     SETTINGS_LoadCalibration(void);
+#ifdef ENABLE_K10
+uint8_t  SETTINGS_K10_SquelchValue(const uint8_t rec[12], unsigned i, unsigned level);
+#endif
 uint32_t SETTINGS_FetchChannelFrequency(const uint16_t channel);
 bool     SETTINGS_FetchChannelScanInfo(const uint16_t channel, uint32_t *frequency, ModulationMode_t *modulation);
 bool     SETTINGS_FetchChannelScanDisplayInfo(const uint16_t channel, ChannelScanDisplayInfo_t *info);
@@ -381,16 +367,4 @@ void SETTINGS_UpdateChannel(uint16_t channel, const VFO_Info_t *pVFO, bool keep)
 #ifdef ENABLE_FEAT_F4HWN
     void SETTINGS_ResetTxLock(void);
 #endif
-#ifdef ENABLE_K10
-/* K10 squelch calibration value computation.
-   Computes per-band squelch value from stored calibration data. */
-int SETTINGS_K10_SquelchValue(const uint8_t rec[12], unsigned i, unsigned level);
-#endif
-
-/* Compute CRC-32 over the persistent settings blocks. */
-uint32_t SETTINGS_Crc32Settings(void);
-/* Verify the stored settings CRC matches the current blocks. Returns false on
- * mismatch (caller should re-seed defaults). */
-bool     SETTINGS_VerifyCrc(void);
-
 #endif

@@ -1,31 +1,17 @@
-/* Copyright 2026 N7SIX
- * https://github.com/n7six
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     http://www.apache.org/licenses/LICENSE-2.0
- *
- *     Unless required by applicable law or agreed to in writing, software
- *     distributed under the License is distributed on an "AS IS" BASIS,
- *     WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- *     See the License for the specific language governing permissions and
- *     limitations under the License.
- *
- *
- * Radio side of the stock UV-K10 Pro serial/BLE commands (8.02.16 dispatcher
- * 0x8003468). The framing and dispatch live in app/uart.c.
- *   0x02C7 / 0x02DF  RX calibration: tune, optional squelch thresholds + crystal
- *   0x02C9           TX calibration: tune, PA bias / gain + crystal, key the TX */
-
 #ifndef APP_K10_PROTO_H
 #define APP_K10_PROTO_H
 
 #include <stdbool.h>
 #include <stdint.h>
 
+/* Radio side of the stock UV-K10 Pro serial/BLE commands (8.02.16 dispatcher
+ * 0x8003468). The framing and dispatch live in app/uart.c.
+ *   0x02C7 / 0x02DF  RX calibration: tune, optional squelch thresholds + crystal
+ *   0x02C9           TX calibration: tune, PA bias / gain + crystal, key the TX */
 
+/* Tune the current VFO to hz (simplex, VFO mode, saved like keypad entry).
+ * sq: 6 x u16 thresholds in VFO_Info_t order (0xFFFF = keep) or NULL;
+ * xtal: REG_3B offset (22656 + xtal) or NULL. */
 void K10_PROTO_Tune(uint32_t hz, const uint8_t *sq, const int16_t *xtal);
 
 /* TX calibration carrier: bias < 0 keeps the power-table bias. Ends on the

@@ -1,14 +1,9 @@
 /* Si4732 (UV-K10 Pro, optional AM/SW/SSB receiver on the PB8/PB9 bus shared
  * with the BK1080). Command interface as stock 0x8019c34 / 0x801a180 /
  * 0x801a1b8: 8-bit address 0x22 (write) / 0x23 (read), every command waits for
- * CTS (status bit 7) first. Only detection is implemented; the receiver itself
- * (AM/SSB tuning, the 15,832 B SSB patch at external flash 0xA0000) is NOT yet
- * implemented. SI4732_Detect() returns false unless the chip responds to
- * POWER_UP + GET_REV. All tuning functions return "not present" errors until
- * a K10 with a populated Si4732 is confirmed and the receiver is written.
- *
- * STATUS: UNSUPPORTED - detection stub only. Do not use for SW/AM/SSB RX.
- */
+ * CTS (status bit 7) first. Only detection for now; the receiver itself
+ * (AM/SSB tuning, the 15,832 B SSB patch at external flash 0xA0000) is still to
+ * be written once a unit with the chip is confirmed. */
 
 #include "driver/si4732.h"
 #include "py32f0xx.h"

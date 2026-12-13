@@ -1,0 +1,198 @@
+{
+ "ACARSRX.app": {
+  "en": "Receives ACARS aircraft data link messages (2400 bit/s AM-MSK) and keeps the last three: aircraft, flight, label and text.",
+  "zh": "接收航空 ACARS 数据链（2400 bit/s AM-MSK），保留最近三条：飞机、航班、标签和正文。"
+ },
+ "AFScope.app": {
+  "en": "Oscilloscope and tuner for the received audio: frequency counter, peak hold, nearest known tone. MENU switches to AF Spectro.",
+  "zh": "接收音频示波器和调音表：测频、峰值保持、对照最接近的标准音。按 MENU 切到 AF Spectro。"
+ },
+ "AFSpectro.app": {
+  "en": "Spectrum and sonogram of the received audio, the two main peaks and their level difference (DTMF, FSK, Bell 202). MENU switches to AF Scope.",
+  "zh": "接收音频的频谱和声谱图，显示两个主峰及电平差（DTMF、FSK、Bell 202）。按 MENU 切到 AF Scope。"
+ },
+ "AISRX.app": {
+  "en": "Receives ship AIS on AIS1 or AIS2 and shows class A/B position and static reports.",
+  "zh": "接收船舶 AIS（AIS1 或 AIS2 信道），显示 A/B 类船位和静态报告。"
+ },
+ "APRSDIGI.app": {
+  "en": "Small WIDE1-1 fill-in APRS digipeater with duplicate suppression and channel-busy protection.",
+  "zh": "简易 WIDE1-1 补点 APRS 中继，带重复帧抑制和忙信道保护。"
+ },
+ "APRSEdit.app": {
+  "en": "Edits the APRS beacon profile used by APRS TX: callsign, SSID, path, position, symbol and comment.",
+  "zh": "编辑 APRS TX 用的信标资料：呼号、SSID、路径、位置、符号和注释。"
+ },
+ "APRSLog.app": {
+  "en": "The radio's APRS log on the APRS RX screen: pops up each frame received on the main screen, and opens the log of frames received and sent (side key APRS log).",
+  "zh": "用 APRS RX 的界面显示电台的 APRS 日志：主界面收到帧时自动弹出，侧键「APRS 日志」打开收发记录。"
+ },
+ "APRSRX.app": {
+  "en": "Stand-alone APRS receiver (1200 baud AFSK) showing positions and Mic-E with a five-frame history; its frames also go into the radio's APRS log. The firmware already decodes APRS on the main screen.",
+  "zh": "独立的 APRS 接收程序（1200 波特 AFSK），显示位置和 Mic-E，保留最近五帧，收到的帧也记入电台的 APRS 日志。固件主界面本身已能解 APRS。"
+ },
+ "APRSTX.app": {
+  "en": "APRS transmit: position from the GNSS, a fixed position or the phone; side key 3 sends one frame.",
+  "zh": "APRS 发射：位置来自 GNSS、固定位置或手机；侧键 3 一键发送。"
+ },
+ "ATISDSCRX.app": {
+  "en": "Receives marine VHF Digital Selective Calling on channel 70 and keeps the last six calls.",
+  "zh": "接收海事 VHF 70 信道的数字选择呼叫（DSC），保留最近六条。"
+ },
+ "ATISRX.app": {
+  "en": "Receives the ATIS identification sent by inland-waterway radios after each transmission and keeps the last eight stations.",
+  "zh": "接收内河船台每次发射结束时发出的 ATIS 识别码，保留最近八个台。"
+ },
+ "Beacon.app": {
+  "en": "Turns the radio into a fox-hunt (ARDF) beacon that keys up periodically with a CW identifier.",
+  "zh": "把电台变成猎狐（ARDF）信标，定时发射 CW 识别码。"
+ },
+ "Beam.app": {
+  "en": "Sends the current VFO to another radio over the air, and receives one.",
+  "zh": "经空中把当前 VFO 频率设置发给另一台电台，也能接收。"
+ },
+ "Breakout.app": {
+  "en": "Breakout game.",
+  "zh": "打砖块游戏。"
+ },
+ "BroadcastFM.app": {
+  "en": "Broadcast FM radio.",
+  "zh": "FM 广播收音机。"
+ },
+ "CWDecode.app": {
+  "en": "Morse decoder that follows the signal strength of a nearby keyed carrier.",
+  "zh": "按信号强度起伏解码附近的 CW 等幅电报。"
+ },
+ "CWKeyer.app": {
+  "en": "Morse keyer for paddles on the USB-C port.",
+  "zh": "USB-C 口接电键的 CW 自动键。"
+ },
+ "CWMem.app": {
+  "en": "Message memories for the CW keyer (opened from CW Keyer or CW USB with key 7).",
+  "zh": "CW 电键的报文存储（在 CW Keyer 或 CW USB 里按 7 打开）。"
+ },
+ "CWMemEdit.app": {
+  "en": "Edits the messages stored for CW Mem.",
+  "zh": "编辑 CW Mem 里存的报文。"
+ },
+ "CWQSOAuto.app": {
+  "en": "Semi-automatic CW QSO: sends CQ, reports and stored messages from paddles on the USB-C port.",
+  "zh": "半自动 CW 通联：用 USB-C 口的电键发送 CQ、信号报告和存储报文。"
+ },
+ "CWTrainer.app": {
+  "en": "Morse code trainer with paddles on the USB-C port.",
+  "zh": "用 USB-C 口电键练习摩尔斯电码。"
+ },
+ "CWUSB.app": {
+  "en": "CW keyer driven from a computer over USB.",
+  "zh": "由电脑经 USB 控制的 CW 电键。"
+ },
+ "ChannelBook.app": {
+  "en": "Browses the memory channels by scan list, name or number and puts the chosen one on the current VFO.",
+  "zh": "按扫描列表、名称或编号浏览频道，把选中的放到当前 VFO。"
+ },
+ "Cube3D.app": {
+  "en": "Rotating 3D cube demo.",
+  "zh": "旋转三维立方体演示。"
+ },
+ "FlashMap.app": {
+  "en": "Read-only map of the external flash: firmware slots, apps and data areas.",
+  "zh": "只读查看外置 flash 布局：固件槽位、小程序和数据区。"
+ },
+ "FoxHunt.app": {
+  "en": "Fox-hunt receiver: big signal-strength readout, S-meter, peak hold and trend to find a hidden transmitter.",
+  "zh": "猎狐接收：大字信号强度、S 表、峰值保持和趋势，用来找隐藏的发射机。"
+ },
+ "GeoNav.app": {
+  "en": "Bearing and distance from your APRS position to a target handed over by a radiosonde app.",
+  "zh": "从你的 APRS 位置到探空仪程序交来的目标的方位和距离。"
+ },
+ "HellMaze.app": {
+  "en": "First-person maze shooter game.",
+  "zh": "第一人称迷宫射击游戏。"
+ },
+ "KISSTNC.app": {
+  "en": "Makes the radio a KISS TNC for APRSdroid or another KISS client over the USB-C cable.",
+  "zh": "经 USB-C 线把电台当作 KISS TNC，给 APRSdroid 等 KISS 软件用。"
+ },
+ "Minesweeper.app": {
+  "en": "Minesweeper game.",
+  "zh": "扫雷游戏。"
+ },
+ "POCSAGRX.app": {
+  "en": "Receives POCSAG pager messages (512 and 1200 baud, e.g. DAPNET) and keeps the last ten.",
+  "zh": "接收 POCSAG 寻呼（512 和 1200 波特，如 DAPNET），保留最近十条。"
+ },
+ "Plasma.app": {
+  "en": "Plasma graphics demo.",
+  "zh": "等离子图形演示。"
+ },
+ "QRMap.app": {
+  "en": "Shows a position handed over by another app (APRS, radiosonde…) as a QR code that a phone scans to open it on a map.",
+  "zh": "把其他程序（APRS、探空仪等）交来的位置显示成二维码，手机扫码在地图上打开。"
+ },
+ "RapidRoll.app": {
+  "en": "Rapid Roll game.",
+  "zh": "快速下落游戏。"
+ },
+ "Resistor.app": {
+  "en": "Resistor colour-code calculator.",
+  "zh": "电阻色环计算器。"
+ },
+ "SSTV.app": {
+  "en": "Receives SSTV pictures in 14 modes (Robot, Martin, Scottie, PD) and sends the boot logo.",
+  "zh": "接收 14 种模式的 SSTV 图片（Robot、Martin、Scottie、PD），可发送开机图。"
+ },
+ "SWRadio.app": {
+  "en": "Shortwave / AM / SSB receiver on the Si4732 (SW antenna).",
+  "zh": "Si4732 短波 / 中波 / 单边带收音（短波天线）。"
+ },
+ "SigFinder.app": {
+  "en": "Direction finding of any carrier with a directional antenna: beeps get faster as you turn towards the strongest direction (receive only).",
+  "zh": "配合定向天线给任意信号测向：越接近最强方向，提示音越快（只收）。"
+ },
+ "Snake.app": {
+  "en": "Snake game.",
+  "zh": "贪吃蛇游戏。"
+ },
+ "Sokoban.app": {
+  "en": "Sokoban puzzle game.",
+  "zh": "推箱子游戏。"
+ },
+ "SondeM10.app": {
+  "en": "Decodes Meteomodem M10 weather balloons (radiosondes).",
+  "zh": "解码 Meteomodem M10 探空气球。"
+ },
+ "SondeM20.app": {
+  "en": "Decodes Meteomodem M20 weather balloons (radiosondes).",
+  "zh": "解码 Meteomodem M20 探空气球。"
+ },
+ "SondeMRZ.app": {
+  "en": "Decodes MRZ-N1 / MP3-H1 weather balloons (radiosondes).",
+  "zh": "解码 MRZ-N1 / MP3-H1 探空气球。"
+ },
+ "SondeRS41.app": {
+  "en": "Decodes Vaisala RS41 weather balloons (radiosondes).",
+  "zh": "解码 Vaisala RS41 探空气球。"
+ },
+ "SpaceImpact.app": {
+  "en": "Space Impact shooter game.",
+  "zh": "太空射击游戏。"
+ },
+ "Spectrum3D.app": {
+  "en": "3D waterfall view of the band spectrum.",
+  "zh": "频段频谱的三维瀑布图。"
+ },
+ "SystemInfo.app": {
+  "en": "Shows firmware, memory and hardware information.",
+  "zh": "显示固件、存储和硬件信息。"
+ },
+ "Tetris.app": {
+  "en": "Tetris game.",
+  "zh": "俄罗斯方块。"
+ },
+ "ToneCall.app": {
+  "en": "Sends sequential tone calls (ZVEI, CCIR) from your presets on the current channel.",
+  "zh": "在当前频道发送你预设的选呼音（ZVEI、CCIR）。"
+ }
+}

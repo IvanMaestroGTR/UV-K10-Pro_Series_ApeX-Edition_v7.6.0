@@ -5,7 +5,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from app_assets import Assets
 
 a = Assets("SYSINFO")
-a.text("T_TITLE", "N7SIX System Info")
+a.text("T_TITLE", "SYSTEM INFO")
 a.table("T_SECTION", ["FIRMWARE", "SYSTEM", "BATTERY", "MEMORY", "IDENTITY",
                       "CODE", "WIKI"])
 a.table("T_KEY", ["EDITION", "VERSION", "BUILD", "TIME", "COMMIT",

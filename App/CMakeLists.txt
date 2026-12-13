@@ -2,7 +2,7 @@
 add_library(App INTERFACE)
 target_include_directories(App INTERFACE .)
 target_link_libraries(App INTERFACE PY32F071_Driver)
-target_compile_definitions(App INTERFACE PRINTF_INCLUDE_CONFIG_H N7SIX_APEXLABS)
+target_compile_definitions(App INTERFACE PRINTF_INCLUDE_CONFIG_H)
 
 target_sources(App INTERFACE
     # libgcc override (signed division)
@@ -10,8 +10,6 @@ target_sources(App INTERFACE
     # Drivers
     driver/backlight.c
     driver/bk4829.c
-    
-    driver/mdc.c
     driver/py25q16.c
     driver/gpio.c
     driver/i2c.c
@@ -69,22 +67,21 @@ endmacro()
 # compile options (see README.md for descriptions)
 
 # UV-K10 Pro board (PY32F071, app at 0x08002000, different pin map; see
-# uv-k10pro/analysis/K10Pro_vs_K1_??????.md). SWD pins are board GPIOs there and
+# README "UV-K10 Pro specifics"). SWD pins are board GPIOs there and
 # the multiboot/flashlight features have no K10 equivalent yet.
 enable_feature(ENABLE_K10
     app/k10_gps.c
-    app/k10_nmea.c
-    app/k10_aprs.c
-    app/k10_aprs_frame.c
-    app/k10_aprs_demod.c
-    app/k10_aprs_rx.c
-    app/k10_aprs_tx.c
-    app/k10_aprs_ui.c
     driver/si4732.c
     driver/k10_ble.c
+    driver/k10_inject.c
     app/k10_clock.c
     app/k10_proto.c
+    app/k10_audio.c
+    app/k10_aprs.c
+    app/k10_aprs_rx.c
 )
+enable_feature(ENABLE_K10_BLE_DEBUG)   # BLE test lines (R/E/G/Q), throughput test,
+                                      # 0x07E8 link diagnostics: off in releases
 enable_feature(ENABLE_K10_TX)   # K10 TX path checked against stock 0x8006a98:
                                 # GPIO0 RX off, GPIO3/4 band path, GPIO1 PA on,
                                 # PA6 + GPIO2 audio off; same as K5/K1
@@ -343,6 +340,9 @@ endif()
 enable_feature(ENABLE_FEAT_F4HWN_FW_ASSETS
     fw_assets.c
 )
+if(ENABLE_K10 AND ENABLE_FEAT_F4HWN_FW_ASSETS)
+    message(FATAL_ERROR "ENABLE_K10: ENABLE_FEAT_F4HWN_FW_ASSETS is not supported: its zones (MB_ASSET_REGION_BASE 0x1CA000) lie inside the K10 Apps region (0x1A2000..0x1FDFFF).")
+endif()
 if(ENABLE_FEAT_F4HWN_FW_ASSETS AND NOT (ENABLE_FEAT_F4HWN_MULTIBOOT AND (ENABLE_UART OR ENABLE_USB)))
     message(FATAL_ERROR "ENABLE_FEAT_F4HWN_FW_ASSETS requires ENABLE_FEAT_F4HWN_MULTIBOOT (running slot, asset zones) and a serial link (ENABLE_UART or ENABLE_USB) to upload the assets.")
 endif()

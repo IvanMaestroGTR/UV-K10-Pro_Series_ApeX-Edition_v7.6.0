@@ -49,6 +49,9 @@
 
 #include "app/app.h"
 #include "app/dtmf.h"
+#ifdef ENABLE_K10
+#include "app/action.h"
+#endif
 
 #include "driver/backlight.h"
 #include "driver/bk4819.h"
@@ -151,7 +154,7 @@ void Main(void)
     SETTINGS_LoadCalibration();
 #ifdef ENABLE_K10
     K10_Clock_Init();
-    K10_Aprs_Init();
+    K10_APRS_Init();
 #endif
 
     RADIO_ConfigureChannel(0, VFO_CONFIGURE_RELOAD);
@@ -390,6 +393,9 @@ void Main(void)
 
     while (true) {
         APP_Update();
+#ifdef ENABLE_K10
+        ACTION_AprsView();
+#endif
 
         if (gNextTimeslice) {
 

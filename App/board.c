@@ -28,9 +28,6 @@
 #include "py32f071_ll_gpio.h"
 #include "py32f071_ll_rcc.h"
 #include "py32f071_ll_adc.h"
-#ifdef ENABLE_K10
-    #include "app/k10_aprs.h"
-#endif
 #include "driver/voice.h"
 #include "driver/backlight.h"
 #ifdef ENABLE_FMRADIO
@@ -51,6 +48,9 @@
 #endif
 #include "frequencies.h"
 #include "helper/battery.h"
+#ifdef ENABLE_K10
+#include "app/k10_audio.h"
+#endif
 #include "misc.h"
 #include "settings.h"
 #if defined(ENABLE_OVERLAY)
@@ -271,38 +271,25 @@ void BOARD_ADC_Init(void)
 
 void BOARD_ADC_GetBatteryInfo(uint16_t *pVoltage, uint16_t *pCurrent)
 {
+#ifdef ENABLE_K10
+    if (K10_AUDIO_Capturing()) {        /* receive audio to the phone owns the regular group */
+        *pVoltage = K10_AUDIO_ReadBattery();
+        *pCurrent = 0;
+        return;
+    }
+#endif
 #ifdef ENABLE_FEAT_F4HWN_OVERLAY_APPS
     /* An overlay app may hold the ADC on PA4 (RX audio capture): the battery
      * channel back for this conversion, whoever asks for it. */
     const bool capture = APP_AfCaptureYieldAdc();
 #endif
-#ifdef ENABLE_K10
-    /* the APRS receiver samples channel 9 on a timer: the battery channel
-     * back for this conversion */
-    const bool aprsRx = K10_AprsRx_YieldAdc();
-#endif
-    /* Disable interrupts while reconfiguring ADC registers to prevent a TIM15
-     * triggered APRS DMA sample from corrupting the battery conversion setup. */
-    uint32_t primask = __get_PRIMASK();
-    __disable_irq();
     LL_ADC_REG_StartConversionSWStart(ADC1);
     while (!LL_ADC_IsActiveFlag_EOS(ADC1))
         ;
     LL_ADC_ClearFlag_JEOS(ADC1);
 
     *pVoltage = LL_ADC_REG_ReadConversionData12(ADC1);
-    /* NOTE: The UV-K10 Pro has no dedicated current-sense ADC channel, so
-     * battery current is not measured here. *pCurrent is left at 0 which means
-     * charging detection in BATTERY_GetReadings() (which checks gBatteryCurrent
-     * against 501) will always report "not charging". A future revision with a
-     * current-sense resistor can populate this from a second ADC channel. */
     *pCurrent = 0;
-    if (primask == 0u)
-        __enable_irq();
-#ifdef ENABLE_K10
-    if (aprsRx)
-        K10_AprsRx_ResumeAdc();
-#endif
 #ifdef ENABLE_FEAT_F4HWN_OVERLAY_APPS
     if (capture)
         APP_AfCaptureResumeAdc();

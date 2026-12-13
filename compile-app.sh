@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# N7SIX ApeXLabs v7.6.0 - overlay app build script
 # ---------------------------------------------------------------------------
 # Build overlay-app blobs (.app), the counterpart of compile-firmware.sh.
 #

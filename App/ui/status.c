@@ -312,13 +312,24 @@ void UI_DisplayStatus()
     if (gEeprom.VOX_SWITCH) {
         FW_ASSETS_COPY(line + x, gFontVox);
         x1 = x + sizeof(gFontVox) + 1u;
+#ifdef ENABLE_K10
+        x += sizeof(gFontVox) + 5u;     /* K10: the slot only when shown, the right side needs the room */
+#endif
     }
+#ifndef ENABLE_K10
     x += sizeof(gFontVox) + 5u;
+#endif
 #endif
 
 #ifdef ENABLE_FEAT_F4HWN
     // PTT indicator
+#ifdef ENABLE_K10
+    /* the right side (battery, voltage, F/mute, G, bluetooth) starts at 54 */
+    if(!gAirCopyBootMode && x + sizeof(gFontPttClassic) <= LCD_WIDTH - sizeof(BITMAP_BatteryLevel1) -
+                                                         FONT_SMALL_PITCH * 4u - 1u - sizeof(gFontMute) - 20u) {
+#else
     if(!gAirCopyBootMode) {
+#endif
         const void *src = gSetting_set_ptt_session
                         ? (const void *)gFontPttOnePush
                         : (const void *)gFontPttClassic;

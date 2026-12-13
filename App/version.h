@@ -29,3 +29,8 @@ extern const char BuildDate[];
 extern const char BuildTime[];
 extern const char BuildCommit[];
 #endif
+
+#ifdef ENABLE_K10
+/* UV-K10 Pro BLE edition (this fork): shown at power-on, based on F4HWN */
+#define K10_BLE_VERSION "1.1.0"
+#endif

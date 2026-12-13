@@ -27,6 +27,9 @@ void PY25Q16_WriteBuffer(uint32_t Address, const void *pBuffer, uint32_t Size, b
 void PY25Q16_SectorErase(uint32_t Address);
 #ifdef ENABLE_K10
 void PY25Q16_WriteBufferPhys(uint32_t Address, const void *pBuffer, uint32_t Size);
+/* No sector cache (it is the overlay app's code while an app runs): the APRS log. */
+void PY25Q16_SectorErasePhysical(uint32_t Address);
+void PY25Q16_WriteBufferPhysical(uint32_t Address, const void *pBuffer, uint32_t Size);
 #endif
 
 #if defined(ENABLE_FEAT_F4HWN_EXT_FLASH_RW) || defined(ENABLE_FEAT_F4HWN_MULTIBOOT) || defined(ENABLE_K10)

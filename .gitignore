@@ -27,3 +27,6 @@ App/apps/*/*_app_blob.h
 App/apps/*/*_assets.h
 App/apps/*/test/out/
 build/apps/
+
+# Saved K10 firmware builds (archive/k10pro.v<version>.bin), kept local
+/archive/k10pro.v*.bin

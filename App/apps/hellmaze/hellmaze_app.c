@@ -68,8 +68,13 @@
 #define APP_VERSION "dev"
 #endif
 
+#ifdef APP_K10
+#define GPIOB_IDR (*(const volatile uint32_t *)0x50000810u)   /* GPIOC: K10 PTT on PC13 */
+#define PTT_PIN   13u
+#else
 #define GPIOB_IDR (*(const volatile uint32_t *)0x50000410u)
 #define PTT_PIN   10u        /* PB10, low while pressed */
+#endif
 
 #define W        128
 #define VIEW_H   56          /* framebuffer rows under the status line     */

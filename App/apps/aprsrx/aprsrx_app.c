@@ -59,25 +59,6 @@
 #define REFRESH_SLOTS  100u    /* 100 housekeeping slots = 5 s (battery redraw) */
 #define REDRAW_ON      1u      /* g.redraw: a key or the periodic refresh        */
 #define REDRAW_FRAME   2u      /* g.redraw: a new frame, also wakes the backlight */
-
-/*----- Bearing calculation (static, used by compass/distance display) -----
- * Calculates bearing in degrees from dNorth/dEast vectors.
- * Integer arctan approximation; returns 0-359 degrees.
- * North positive = northward, East positive = eastward.
- */
-static uint16_t calc_bearing(int32_t dNorth, int32_t dEast){
-    const uint32_t ae = (dNorth<0?-dNorth:dNorth), an = (dEast<0?-dEast:dEast);
-    const uint32_t mn = ae < an ? ae : an, mx = ae < an ? an : ae;
-    if (!mx) return 0u;
-    uint32_t t = (mn << 12) / mx;
-    uint32_t angle = (450u * t + ((156u * t * (4096u - t)) >> 12) + 2048u) >> 12;
-    if (dNorth >= 0 && dEast >= 0) angle = 900u - angle;   /* NE */
-    else if (dNorth < 0 && dEast >= 0) angle = 1800u - angle; /* SE */
-    else if (dNorth <= 0 && dEast < 0) angle = 2700u - angle; /* SW */
-    else angle = angle;  /* NW - already 0-90 */
-    angle = (angle + 5u) / 10u;
-    return (uint16_t)(angle >= 360u ? 0u : angle);
-}
 #define DUP_MS         1000u   /* the same frame from another slicer             */
 
 /* ---- BK4829 ---- */
@@ -166,7 +147,6 @@ static struct {
     frame_t **history;                 /* newest first; buffers live on app_main's stack */
     geonav_handoff_t *target;          /* position for the frame shown, on app_main's stack */
     uint32_t tFrame;                   /* ticks_ms of the last frame              */
-    uint16_t compass_crs;              /* course in degrees from last Mic-E frame */
 } g;
 #define str g.text
 
@@ -253,6 +233,10 @@ static void accept(const sl_t *m){
         memcpy(f->buf,m->buf,n);
         f->len=n;
         f->rssi=A->rssi_dbm();              /* capture while the carrier is still up */
+#ifdef APP_K10
+        if(A->api_size>=APP_API_SIZE_K10_APRS)   /* into the radio's APRS log and to the phone */
+            A->k10_aprs(APP_K10_APRS_LOG_RX,f->buf,(uint16_t)(n-2u));
+#endif
         if(g.count<HISTORY) g.count++;
         g.nOk++;                           /* wraps after 65535: five digits in its capsule */
         g.cur=0;                           /* show it, from its first row */
@@ -616,7 +600,7 @@ static void draw(void){
         /* info field (after control and PID): Mic-E and uncompressed positions
          * decoded, anything else as text */
         unsigned i=e+3u;
-        if(end>=i+9u && micType(f[i])) { g.compass_crs = (uint16_t)((((uint32_t)(f[i+5]-28u))*100u + (uint32_t)(f[i+6]-28u)) >= 400u ? (((uint32_t)(f[i+5]-28u))*100u + (uint32_t)(f[i+6]-28u)) - 400u : (((uint32_t)(f[i+5]-28u))*100u + (uint32_t)(f[i+6]-28u))); drawMicE(f,i,end,s); }
+        if(end>=i+9u && micType(f[i])) drawMicE(f,i,end,s);
         else if(i<end && !drawPos(f,i,end)) textRows(str,f,i,end);
 
         /* the source, fixed on line 0 over the body rows scrolled there */
@@ -656,61 +640,6 @@ static void draw(void){
     }
     g.A->draw_frequency(A->rx_freq(),0,4);   /* the main screen's big digits, lines 4-5 */
     drawSymbol();
-
-    /* ---- round compass showing course from last Mic-E frame ---- */
-    { uint16_t crs = g.compass_crs;
-      if (crs) {
-        const app_api_t *A=g.A;
-        int16_t p[2], cx=64, cy=35, r=8;
-        /* course line: from center outward at given angle */
-        polar(r, (int16_t)crs, &p[0], &p[1]);
-        segment(A->fb[0], cx, cy, cx+p[0], cy-p[1]);
-        /* draw N/E/S/W marks at radius 12 */
-        for (uint8_t k=0;k<360;k+=90) {
-          polar(r+4, (int16_t)k, &p[0], &p[1]);
-          plot(A->fb[0], cx+p[0], cy-p[1], true);
-        }
-        /* course value as text at 7 o'clock position */
-        o=str; o=puti(o,crs); *o++='°'; *o='\0';
-        A->print_normal(str, (uint8_t)(cx-10), (uint8_t)(cy+16), false, true);
-      }
-    }
-
-    /* ---- distance and bearing to APRS station (if GPS available) ---- */
-    { const app_api_t *A=g.A;
-      int32_t dNorth = 0, dEast = 0;
-      uint16_t bearing = 0;
-      bool haveGPS = false;
-      /* Try to get GPS position from connected GPS (API level 4) */
-      if (A->api_level >= 4u && A->gps_position != NULL) {
-        app_gps_position_t pos;
-        if (A->gps_position(&pos)) {
-          dNorth = pos.lat_cas - gLastLat;
-          dEast = pos.lon_cas - gLastLon;
-          haveGPS = true;
-        }
-      }
-      /* Fall back to using last decoded APRS position if no GPS */
-      if (!haveGPS && gLastValid) {
-        /* Use a simulated "home" at (0,0) - shows relative bearing */
-        dNorth = -gLastLat;
-        dEast = -gLastLon;
-        haveGPS = true;
-      }
-      if (haveGPS) {
-        bearing = calc_bearing(dNorth, dEast);
-        /* Rough distance: 1 cas ≈ 0.00027778 m, but we use a simple approximation:
-         * distance_km ≈ sqrt(dNorth^2 + dEast^2) / 360000 * 111.32 */
-        uint32_t dist_cas = (uint32_t)((int64_t)dNorth * dNorth + (int64_t)dEast * dEast);
-        uint32_t dist_meters = dist_cas / 20000u;  /* rough: 360000/18 ≈ 20000 */
-        uint16_t dist_km = (uint16_t)(dist_meters / 1000u);
-        /* Display: "BRG: 123  D: 5km" */
-        o=str; o=puti(o,bearing); *o++='°'; *o=' ';
-        o=put(o,s+T_KM); *o++=' ';  /* "km" */
-        o=puti(o,dist_km); *o='\0';
-        A->print_normal(str, 4u, 49u, false, true);
-      }
-    }
 
     /* bottom line: "-89dBm", RSSI of the frame shown (none captured yet: blank) */
     o=str;

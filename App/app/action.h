@@ -36,9 +36,10 @@ void ACTION_Spectrum(void);
 #endif
 #ifdef ENABLE_K10
 void ACTION_Gps(void);
+void ACTION_Aprs(void);
+void ACTION_AprsLog(void);
+void ACTION_AprsView(void);       /* main loop: the APRS Log popup of a received frame */
 void ACTION_Ble(void);
-void ACTION_AprsPos(void);
-void ACTION_AprsSms(void);
 void ACTION_K10Side3(bool bLongPress);
 #endif
 #endif

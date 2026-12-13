@@ -1,470 +1,194 @@
-/* Copyright 2026 N7SIX
- * https://github.com/n7six
+/* UV-K10 Pro:从 K1 APRS 分支(r80)原样搬来的解调器,输入改由 k10_aprs_af.c 从 PB1 采。
  *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
+ * 原注释:K1 自己从 PA4 解 APRS(r80 试验,docs/59)。
  *
- *     http://www.apache.org/licenses/LICENSE-2.0
+ * 用户 2026-11-18:"K1 自己解 APRS,flash、内存够吗?""先出一个 3 个判决器的看看有多大"。
+ * 算法照搬上游 Labs 的 APRS RX 小程序(App/apps/aprsrx,test/model_rx.py 的 Demod):
+ * 带通(1625 Hz,Q 0.9)→ 1200 / 2200 Hz 各一对一个码元长的滑动相关器 → 两个音各自跟踪峰值(AGC)→
+ * 3 个判决器(mark / space 权重 2:3、1:1、3:2)各带 DPLL、NRZI、HDLC、FCS,好帧再看是不是 UI 帧。
+ * 不同的是采样率:小程序 9.6 kHz 忙等采,这里用 PA4 现成的 13.2 kHz(DMA 半块 64 个样本,在 DMA 中断里算)。
+ * 13.2 kHz 下一个码元正好 11 个样本 = 1200 Hz 一个周期,2200 Hz 正好 6 个样本一个周期,正弦用单独的表。
  *
- *     Unless required by applicable law or agreed to in writing, software
- *     distributed under the License is distributed on an "AS IS" BASIS,
- *     WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- *     See the License for the specific language governing permissions and
- *     limitations under the License.
- *
- * UV-K10 Pro resident APRS receiver, set up as stock 8.02.16 does it (0x8017260):
- * TIM15 (48 MHz / 2 / 2500 = 9.6 kHz) triggers the ADC on channel 9 (the RX
- * audio, PB1) and DMA1 channel 1 collects the samples in a circular buffer. The
- * 10 ms service feeds them to the demodulator of k10_aprs_demod.c and sorts the
- * frames: messages for this station go to the SMS inbox (with the ack and auto
- * reply), everything else that passes FILTER to the info box; every decoded frame
- * is forwarded to a connected phone.
- *
- * The ADC is shared with the battery reading (channel 8, software trigger): board.c
- * calls K10_AprsRx_YieldAdc / K10_AprsRx_ResumeAdc around each of those conversions.
- * FILTER with every type off switches the receiver off.
- */
+ * 中断里只解,好帧放进 pend(一帧),主循环(APRS_PollUart)取走记日志。3 个判决器解出同一帧时
+ * 按长度 + FCS 在 1 秒内去重。 */
+#include "app/k10_aprs_rx.h"
+
+#ifdef ENABLE_K10
 
 #include <string.h>
-#include "app/k10_aprs.h"
-#include "app/k10_aprs_demod.h"
-#include "app/k10_clock.h"
-#include "app/k10_gps.h"
-#include "app/uart.h"
-#include "audio.h"
-#include "external/printf/printf.h"
-#include "misc.h"
-#ifndef K10_APRS_HOST                  /* the host test of the frame handling stubs the rest */
-#include "functions.h"
-#include "py32f0xx.h"
-#include "py32f071_ll_adc.h"
-#include "py32f071_ll_bus.h"
-#include "py32f071_ll_dma.h"
-#include "py32f071_ll_system.h"
-#include "py32f071_ll_tim.h"
 
-#define RING        192u               /* samples: 20 ms */
-#define RX_DMA      LL_DMA_CHANNEL_1
-#define ADC_CH_AUDIO 9u
-#define SMP_POS_AUDIO 27u              /* SMPR3 field of channel 9 */
-#define SMP_POS_BAT   24u              /* ... and of the battery channel 8 */
+#define NB        11        /* 每码元样本数 = 1200 Hz 一个周期 */
+#define NS        6         /* 2200 Hz 一个周期 */
+#define BP_B0     4581      /* 带通 1625 Hz、Q 0.9,Q14(b2 = −b0,b1 = 0),13.2 kHz */
+#define BP_A1     (-16889)
+#define BP_A2     7222
+#define AGC_ATT   5
+#define AGC_DEC   10
+#define PK_MIN    16
+#define PLL_STEP  5958      /* 65536 / 11 */
+#define PLL_CTR   35746     /* 跳变拉到码元中间再加半个样本 */
+#define PLL_SHIFT 2
+#define NSL       3
+#define FRAME_MIN 18u
+#define FCS_GOOD  0xF0B8u
 
-static uint16_t gRing[RING] __attribute__((aligned(4)));
-static uint16_t gRd;
-static bool     gOn, gSuspended;
-static uint32_t gBatCr2, gBatSqr3, gBatSmpr3;   /* the battery conversion setup to give back */
-static uint32_t gRxCr2, gRxSqr3, gRxSmpr3;      /* the audio setup */
-#endif
+static const int8_t cm[NB] = { 127, 107, 53, -18, -83, -122, -122, -83, -18, 53, 107 };
+static const int8_t sm[NB] = { 0, 69, 116, 126, 96, 36, -36, -96, -126, -116, -69 };
+static const int8_t cs[NS] = { 127, 64, -63, -127, -64, 64 };
+static const int8_t ss[NS] = { 0, 110, 110, 0, -110, -110 };
+static const uint8_t wa[NSL] = { 2, 1, 3 }, wb[NSL] = { 3, 1, 2 };
 
-#define SEEN         6u
-static uint8_t  gUnread;
-#ifndef K10_APRS_HOST
-/* ----------------------------------------------------------- hardware */
-static void hw_start(void)
+typedef struct {
+    int32_t  dprev, phase;
+    uint16_t n, crc;
+    uint8_t  last, sr, ones, byte, nb, inframe;
+    uint8_t  buf[ARX_MAX];
+} sl_t;
+
+static struct {
+    int32_t  dc, x1, x2, y1, y2;
+    int32_t  im, qm, is, qs, pm, ps;
+    uint8_t  r, ks;
+    int16_t  ring[NB][4];
+} d;
+static sl_t     sl[NSL];
+static uint8_t  pend[ARX_MAX];
+static volatile uint16_t pend_n;
+static uint32_t now, last_t;
+static uint16_t last_n, last_fcs;
+
+void ARX_Reset(void)
 {
-    gBatCr2   = ADC1->CR2;
-    gBatSqr3  = ADC1->SQR3;
-    gBatSmpr3 = ADC1->SMPR3;
-    gRxSqr3   = (gBatSqr3 & ~0x1Fu) | ADC_CH_AUDIO;
-    gRxSmpr3  = (gBatSmpr3 & ~(7u << SMP_POS_AUDIO)) | (((gBatSmpr3 >> SMP_POS_BAT) & 7u) << SMP_POS_AUDIO);
-    gRxCr2    = (gBatCr2 & ~ADC_CR2_EXTSEL) | LL_ADC_REG_TRIG_EXT_TIM15_TRGO | ADC_CR2_EXTTRIG | ADC_CR2_DMA;
-
-    LL_APB1_GRP2_EnableClock(LL_APB1_GRP2_PERIPH_TIM15);
-    LL_AHB1_GRP1_EnableClock(LL_AHB1_GRP1_PERIPH_DMA1);
-    LL_APB1_GRP2_EnableClock(LL_APB1_GRP2_PERIPH_SYSCFG);
-
-    LL_DMA_DisableChannel(DMA1, RX_DMA);
-    LL_DMA_InitTypeDef d;
-    LL_DMA_StructInit(&d);
-    d.Direction = LL_DMA_DIRECTION_PERIPH_TO_MEMORY;
-    d.Mode = LL_DMA_MODE_CIRCULAR;
-    d.PeriphOrM2MSrcAddress = (uint32_t)&ADC1->DR;
-    d.PeriphOrM2MSrcIncMode = LL_DMA_PERIPH_NOINCREMENT;
-    d.PeriphOrM2MSrcDataSize = LL_DMA_PDATAALIGN_HALFWORD;
-    d.MemoryOrM2MDstAddress = (uint32_t)gRing;
-    d.MemoryOrM2MDstDataSize = LL_DMA_MDATAALIGN_HALFWORD;
-    d.MemoryOrM2MDstIncMode = LL_DMA_MEMORY_INCREMENT;
-    d.NbData = RING;
-    d.Priority = LL_DMA_PRIORITY_MEDIUM;
-    LL_DMA_Init(DMA1, RX_DMA, &d);
-    LL_SYSCFG_SetDMARemap(DMA1, RX_DMA, LL_SYSCFG_DMA_MAP_ADC1);
-
-    ADC1->SQR3  = gRxSqr3;
-    ADC1->SMPR3 = gRxSmpr3;
-    ADC1->CR2   = gRxCr2;
-    LL_DMA_EnableChannel(DMA1, RX_DMA);
-
-    LL_TIM_SetPrescaler(TIM15, 1);
-    LL_TIM_SetAutoReload(TIM15, 2499);
-    LL_TIM_SetTriggerOutput(TIM15, LL_TIM_TRGO_UPDATE);
-    LL_TIM_EnableCounter(TIM15);
-
-    gRd = (uint16_t)((RING - LL_DMA_GetDataLength(DMA1, RX_DMA)) % RING);
+    memset(&d, 0, sizeof(d));
+    memset(sl, 0, sizeof(sl));
+    d.dc = 2048 << 4;
+    d.pm = d.ps = 64;
 }
 
-static void hw_stop(void)
+/* 一个 UI 帧:地址段结束(某个 SSID 字节位 0)之后是控制 0x03、PID 0xF0。连续解时噪声大约一天
+ * 碰巧过一次 16 位 FCS,这一条把它挡掉 */
+static bool is_ui(const uint8_t *f, uint16_t n)
 {
-    LL_TIM_DisableCounter(TIM15);
-    LL_DMA_DisableChannel(DMA1, RX_DMA);
-    ADC1->CR2   = gBatCr2;
-    ADC1->SQR3  = gBatSqr3;
-    ADC1->SMPR3 = gBatSmpr3;
-}
-
-bool K10_AprsRx_YieldAdc(void)
-{
-    if (!gOn)
-        return false;
-    ADC1->CR2   = gBatCr2;
-    ADC1->SQR3  = gBatSqr3;
-    ADC1->SMPR3 = gBatSmpr3;
-    return true;
-}
-
-void K10_AprsRx_ResumeAdc(void)
-{
-    ADC1->SQR3  = gRxSqr3;
-    ADC1->SMPR3 = gRxSmpr3;
-    ADC1->CR2   = gRxCr2;
-}
-
-void K10_AprsRx_Suspend(bool on)
-{
-    gSuspended = on;
-    if (on && gOn) {
-        hw_stop();
-        gOn = false;
-    }
-}
-#endif /* !K10_APRS_HOST */
-
-/* ------------------------------------------------------------- frames */
-static uint32_t gSec;                         /* seconds, from the 500 ms tick */
-static struct { uint16_t h; uint32_t t; } gSeen[SEEN];
-static char     gLastCall[10];
-static int32_t  gLastLat, gLastLon;
-static uint32_t gLastUtc;
-static bool     gLastValid;
-static char     gMsgSrc[10], gMsgId[6];       /* the last message stored, to skip repeats */
-static struct { char peer[10]; char id[6]; uint8_t ack, reply, tries; } gPend;
-static char     gReplyPeer[10];
-static uint32_t gReplySec;
-
-static void call_text(char *dst, const uint8_t *a)
-{
-    uint8_t n = 0;
-    for (uint8_t i = 0; i < 6; i++) {
-        const char c = (char)(a[i] >> 1);
-        if (c != ' ')
-            dst[n++] = c >= 0x20 && c < 0x7F ? c : '?';
-    }
-    const uint8_t ssid = (a[6] >> 1) & 15u;
-    if (ssid)
-        n = (uint8_t)(n + (uint8_t)sprintf(dst + n, "-%u", (unsigned)ssid));
-    dst[n] = 0;
-}
-
-/* printable copy, at most max characters */
-static void clean(char *dst, const uint8_t *s, uint16_t n, uint8_t max)
-{
-    uint8_t k = 0;
-    for (uint16_t i = 0; i < n && k < max; i++)
-        dst[k++] = (char)(s[i] >= 0x20 && s[i] < 0x7F ? s[i] : '.');
-    dst[k] = 0;
-}
-
-static uint8_t classify(const uint8_t *i, uint16_t n)
-{
-    switch (i[0]) {
-    case '!':  return n > 1 && i[1] == '!' ? K10_APRS_F_WX : K10_APRS_F_POS;
-    case '=': case '/': case '@': return K10_APRS_F_POS;
-    case '`': case '\'': case 0x1C: case 0x1D: return K10_APRS_F_MICE;
-    case ':':  return K10_APRS_F_MSG;
-    case ';':  return K10_APRS_F_OBJ;
-    case ')':  return K10_APRS_F_ITEM;
-    case '_': case '#': case '*': return K10_APRS_F_WX;
-    case '$':  return n > 1 && (i[1] == 'G' || i[1] == 'B') ? K10_APRS_F_NMEA : K10_APRS_F_WX;
-    case '>':  return K10_APRS_F_STAT;
-    default:   return 0;
-    }
-}
-
-static bool mic_bit(uint8_t c) { return c >= 0x50 || (c >= 0x41 && c <= 0x4B); }
-
-/* Mic-E: latitude from the destination, longitude, speed and course from the
- * information field (APRS 1.0.1 chapter 10) */
-static bool mice_decode(const uint8_t *f, const uint8_t *i, uint16_t n, int32_t *lat, int32_t *lon,
-                        uint16_t *kn, uint16_t *crs)
-{
-    if (n < 9)
-        return false;
-    uint8_t c[6], d[6];
-    for (uint8_t k = 0; k < 6; k++) {
-        c[k] = (uint8_t)(f[k] >> 1);
-        d[k] = c[k] >= '0' && c[k] <= '9' ? (uint8_t)(c[k] - '0')
-             : c[k] >= 'A' && c[k] <= 'J' ? (uint8_t)(c[k] - 'A')
-             : c[k] >= 'P' && c[k] <= 'Y' ? (uint8_t)(c[k] - 'P') : 0;
-    }
-    const uint32_t min100 = (uint32_t)(d[2] * 10 + d[3]) * 100u + (uint32_t)(d[4] * 10 + d[5]);
-    int32_t a = (int32_t)((uint32_t)(d[0] * 10 + d[1]) * 1000000u + min100 * 1000u / 6u);
-    *lat = mic_bit(c[3]) ? a : -a;
-
-    uint32_t deg = (uint8_t)(i[1] - 28);
-    if (mic_bit(c[4])) deg += 100;
-    if (deg >= 190 && deg <= 199) deg -= 190;
-    else if (deg >= 180 && deg <= 189) deg -= 80;
-    uint32_t mn = (uint8_t)(i[2] - 28);
-    if (mn >= 60) mn -= 60;
-    const uint32_t hh = (uint8_t)(i[3] - 28);
-    a = (int32_t)(deg * 1000000u + (mn * 100u + hh) * 1000u / 6u);
-    *lon = mic_bit(c[5]) ? -a : a;
-
-    uint32_t dc = (uint8_t)(i[5] - 28);
-    uint32_t sp = (uint32_t)(uint8_t)(i[4] - 28) * 10u + dc / 10u;
-    uint32_t cs = (dc % 10u) * 100u + (uint8_t)(i[6] - 28);
-    if (sp >= 800) sp -= 800;
-    if (cs >= 400) cs -= 400;
-    *kn = (uint16_t)sp;
-    *crs = (uint16_t)cs;
-    return true;
-}
-
-/* uncompressed position after the data type (and a 7 character time stamp) */
-static bool plain_decode(const uint8_t *i, uint16_t n, int32_t *lat, int32_t *lon)
-{
-    const uint8_t p = (i[0] == '!' || i[0] == '=') ? 1u : 8u;
-    if (n < (uint16_t)(p + 18u))
-        return false;
-    char la[9], lo[10];
-    memcpy(la, i + p, 8);
-    la[8] = 0;
-    memcpy(lo, i + p + 9, 9);
-    lo[9] = 0;
-    return K10_GPS_ParseAprs(la, lo, lat, lon);
-}
-
-static uint16_t crc16(const uint8_t *p, uint16_t n, uint16_t c)
-{
-    while (n--) {
-        c ^= *p++;
-        for (uint8_t b = 0; b < 8; b++)
-            c = (c & 1u) ? (uint16_t)((c >> 1) ^ 0x8408u) : (uint16_t)(c >> 1);
-    }
-    return c;
-}
-
-/* the same station and information twice within two minutes (digipeaters) */
-static bool seen_before(const char *src, const uint8_t *info, uint16_t n)
-{
-    const uint16_t h = crc16(info, n, crc16((const uint8_t *)src, (uint16_t)strlen(src), 0xFFFF));
-    uint8_t oldest = 0;
-    for (uint8_t k = 0; k < SEEN; k++) {
-        if (gSeen[k].t && gSeen[k].h == h && gSec - gSeen[k].t < 120u)
-            return true;
-        if (gSeen[k].t < gSeen[oldest].t)
-            oldest = k;
-    }
-    gSeen[oldest].h = h;
-    gSeen[oldest].t = gSec ? gSec : 1u;
-    return false;
-}
-
-static void store(uint8_t box, const char *peer, const char *text)
-{
-    k10_aprs_rec_t r;
-    memset(&r, 0, sizeof(r));
-    r.utc = K10_Clock_Utc();
-    r.state = K10_APRS_REC_NEW;
-    strncpy(r.peer, peer, sizeof(r.peer) - 1);
-    strncpy(r.text, text, K10_APRS_TEXT_MAX);
-    K10_Aprs_BoxAdd(box, &r);
-}
-
-/* a message: true when it was for this station (and is handled) */
-static bool message(const char *src, const uint8_t *i, uint16_t n)
-{
-    if (n < 11 || i[10] != ':')
-        return false;
-    char addr[10], mine[10], text[K10_APRS_TEXT_MAX + 1], id[6] = "";
-    uint8_t a = 9;
-    while (a && i[a] == ' ') a--;                 /* i[1..9], trailing spaces cut */
-    memcpy(addr, i + 1, a);
-    addr[a] = 0;
-    K10_Aprs_CallText(mine, gK10Aprs.call, gK10Aprs.ssid);
-    if (!gK10Aprs.call[0] || strcmp(addr, mine) != 0)
-        return false;
-
-    uint16_t tl = (uint16_t)(n - 11u);
-    for (uint16_t k = 0; k < tl; k++) {           /* "{id" at the end */
-        if (i[11 + k] == '{') {
-            clean(id, i + 12 + k, (uint16_t)(tl - k - 1u), 5);
-            tl = k;
-            break;
-        }
-    }
-    clean(text, i + 11, tl, K10_APRS_TEXT_MAX);
-    if (!strncmp(text, "ack", 3) || !strncmp(text, "rej", 3))
-        return true;                              /* an answer to one of ours */
-
-    const bool repeat = id[0] && !strcmp(src, gMsgSrc) && !strcmp(id, gMsgId);
-    if (!repeat) {
-        store(K10_APRS_BOX_IN, src, text);
-        strcpy(gMsgSrc, src);
-        strcpy(gMsgId, id);
-        if (gUnread < 99) gUnread++;
-        gBeepToPlay = BEEP_1KHZ_60MS_OPTIONAL;
-        gUpdateDisplay = true;
-    }
-    if (gK10Aprs.sms_ack && id[0] && !gPend.ack) {
-        strcpy(gPend.peer, src);
-        strcpy(gPend.id, id);
-        gPend.ack = (uint8_t)(1 + gK10Aprs.sms_delay * 2u);
-        gPend.tries = 0;
-    }
-    if (gK10Aprs.sms_auto && !repeat && !gPend.reply &&
-        !(gReplySec && !strcmp(gReplyPeer, src) && gSec - gReplySec < 600u)) {
-        strcpy(gPend.peer, src);
-        gPend.reply = (uint8_t)(1 + gK10Aprs.sms_delay * 2u);
-        gPend.tries = 0;
-    }
-    return true;
-}
-
-static void on_frame(const uint8_t *f, uint16_t n)
-{
-    UART_K10_ForwardAprs(f, (uint16_t)(n - 2u));       /* the phone gets every frame */
-
-    uint16_t e = 13;
-    while (!(f[e] & 1u) && e + 7u < n - 2u)
+    uint16_t end = (uint16_t)(n - 2u), e = 13;
+    while (!(f[e] & 1u) && e + 7u < end)
         e += 7;
-    const uint8_t *info = f + e + 3;
-    const uint16_t il = (uint16_t)(n - 2u - (e + 3u));
-    if (!il)
-        return;
-    const uint8_t type = classify(info, il);
-    if (!type || !(gK10Aprs.filter & type))
-        return;
-
-    char src[10], text[K10_APRS_TEXT_MAX + 1];
-    call_text(src, f + 7);
-    if (type == K10_APRS_F_MSG && message(src, info, il))
-        return;
-    if (seen_before(src, info, il))
-        return;
-
-    int32_t lat = 0, lon = 0;
-    uint16_t kn = 0, crs = 0;
-    bool pos = false;
-    if (type == K10_APRS_F_MICE && mice_decode(f, info, il, &lat, &lon, &kn, &crs)) {
-        uint32_t la = (uint32_t)(lat < 0 ? -lat : lat), lo = (uint32_t)(lon < 0 ? -lon : lon);
-        const uint32_t lm = (la % 1000000u) * 6u / 1000u, om = (lo % 1000000u) * 6u / 1000u;
-        uint8_t k = (uint8_t)sprintf(text, "%02u%02u.%02u%c %03u%02u.%02u%c %ukn %u ", (unsigned)(la / 1000000u),
-                                     (unsigned)(lm / 100), (unsigned)(lm % 100), lat < 0 ? 'S' : 'N',
-                                     (unsigned)(lo / 1000000u), (unsigned)(om / 100), (unsigned)(om % 100),
-                                     lon < 0 ? 'W' : 'E', (unsigned)kn, (unsigned)crs);
-        if (il > 9 && k < K10_APRS_TEXT_MAX)
-            clean(text + k, info + 9, (uint16_t)(il - 9u), (uint8_t)(K10_APRS_TEXT_MAX - k));
-        pos = true;
-    } else {
-        clean(text, info, il, K10_APRS_TEXT_MAX);
-        pos = type == K10_APRS_F_POS && plain_decode(info, il, &lat, &lon);
-    }
-    if (pos) {
-        gLastLat = lat;
-        gLastLon = lon;
-        gLastUtc = K10_Clock_Utc();
-        gLastValid = true;
-        gUpdateDisplay = true;
-    }
-    strcpy(gLastCall, src);
-    store(K10_APRS_BOX_INFO, src, text);
+    return (f[e] & 1u) && e + 2u < end && f[e + 1] == 0x03u && f[e + 2] == 0xF0u;
 }
 
-#ifndef K10_APRS_HOST
-/* ------------------------------------------------------------ services */
-void K10_AprsRx_Service10ms(void)
+static void accept(const sl_t *m)
 {
-    bool want = gK10Aprs.filter != 0 && !gSuspended && gCurrentFunction != FUNCTION_TRANSMIT;
-#ifdef ENABLE_FEAT_F4HWN_SLEEP
-    want = want && !gWakeUp;
-#endif
-    if (want != gOn) {
-        if (want) {
-            K10_Demod_Reset(on_frame);
-            hw_start();
+    const uint16_t n = m->n, fcs = (uint16_t)(m->buf[n - 2] | (m->buf[n - 1] << 8));
+    if (n == last_n && fcs == last_fcs && now - last_t < 13200u) {
+        last_t = now;                   /* 别的判决器解出的同一帧 */
+        return;
+    }
+    last_n = n; last_fcs = fcs; last_t = now;
+    if (!pend_n) {
+        memcpy(pend, m->buf, n);
+        pend_n = n;
+    }
+}
+
+__attribute__((noinline))
+static void hdlc_bit(sl_t *m, uint8_t b)
+{
+    m->sr = (uint8_t)((m->sr >> 1) | (b << 7));
+    if (m->sr == 0x7Eu) {
+        if (m->inframe && m->n >= FRAME_MIN && m->crc == FCS_GOOD && is_ui(m->buf, m->n))
+            accept(m);
+        m->inframe = 1; m->n = 0; m->crc = 0xFFFFu;
+        m->ones = m->byte = m->nb = 0;
+        return;
+    }
+    if (b) {
+        if (++m->ones > 6u) { m->ones = 7; m->inframe = 0; return; }   /* 中止 / 噪声 */
+    } else {
+        if (m->ones == 5u) { m->ones = 0; return; }                    /* 填充的 0 */
+        m->ones = 0;
+    }
+    if (!m->inframe)
+        return;
+    m->byte |= (uint8_t)(b << m->nb);
+    if (++m->nb == 8u) {
+        if (m->n < ARX_MAX) {
+            uint16_t c = m->crc ^ m->byte;                             /* CRC-16/X.25 */
+            for (uint8_t i = 0; i < 8u; i++)
+                c = (c & 1u) ? (uint16_t)((c >> 1) ^ 0x8408u) : (uint16_t)(c >> 1);
+            m->crc = c;
+            m->buf[m->n++] = m->byte;
         } else {
-            hw_stop();
+            m->inframe = 0;
         }
-        gOn = want;
-    }
-    if (!gOn)
-        return;
-    const uint16_t wr = (uint16_t)((RING - LL_DMA_GetDataLength(DMA1, RX_DMA)) % RING);
-    while (gRd != wr) {
-        K10_Demod_Feed((uint16_t)(gRing[gRd] & 0x0FFFu));
-        gRd = (uint16_t)((gRd + 1u) % RING);
+        m->byte = m->nb = 0;
     }
 }
-#endif /* !K10_APRS_HOST */
 
-/* delayed ack and auto reply, one frame per tick */
-void K10_AprsRx_Tick500ms(void)
+/* |(i, q)| ≈ max + 3/8 min;峰值跟踪(AGC) */
+__attribute__((noinline))
+static int32_t tone(int32_t i, int32_t q, int32_t *pk)
 {
-    static uint8_t half;
-    if (++half >= 2) {
-        half = 0;
-        gSec++;
-    }
-    if (gPend.ack && --gPend.ack == 0) {
-        char t[10];
-        sprintf(t, "ack%s", gPend.id);
-        if (K10_Aprs_SendTo(gPend.peer, t, 0) == K10_APRS_TX_BUSY && ++gPend.tries < 20)
-            gPend.ack = 1;
-        return;
-    }
-    if (gPend.reply && --gPend.reply == 0) {
-        char t[K10_APRS_TEXT_MAX + 1];
-        K10_Aprs_TextRead(K10_APRS_TXT_AUTO, t);
-        const uint8_t rc = K10_Aprs_SendTo(gPend.peer, t, 0);
-        if (rc == K10_APRS_TX_BUSY && ++gPend.tries < 20) {
-            gPend.reply = 1;
-        } else if (rc == K10_APRS_TX_OK) {
-            strcpy(gReplyPeer, gPend.peer);
-            gReplySec = gSec ? gSec : 1u;
+    if (i < 0) i = -i;
+    if (q < 0) q = -q;
+    if (i < q) { const int32_t t = i; i = q; q = t; }
+    const int32_t mt = i + (q >> 2) + (q >> 3);
+    int32_t p = *pk;
+    p += mt > p ? (mt - p) >> AGC_ATT : -(p >> AGC_DEC);
+    if (p < PK_MIN) p = PK_MIN;
+    *pk = p;
+    return mt;
+}
+
+void ARX_Block(const uint16_t *s, uint8_t cnt)
+{
+    while (cnt--) {
+        const int32_t adc = *s++;
+        d.dc += ((adc << 4) - d.dc) >> 6;
+        const int32_t x = adc - (d.dc >> 4);
+        const int32_t y = (BP_B0 * (x - d.x2) - BP_A1 * d.y1 - BP_A2 * d.y2) >> 14;
+        d.x2 = d.x1; d.x1 = x; d.y2 = d.y1; d.y1 = y;
+
+        int16_t *o = d.ring[d.r];
+        int32_t p;
+        p = (y * cm[d.r]) >> 8;  d.im += p - o[0]; o[0] = (int16_t)p;
+        p = (y * sm[d.r]) >> 8;  d.qm += p - o[1]; o[1] = (int16_t)p;
+        p = (y * cs[d.ks]) >> 8; d.is += p - o[2]; o[2] = (int16_t)p;
+        p = (y * ss[d.ks]) >> 8; d.qs += p - o[3]; o[3] = (int16_t)p;
+        if (++d.r >= NB) d.r = 0;
+        if (++d.ks >= NS) d.ks = 0;
+
+        const int32_t mm = tone(d.im, d.qm, &d.pm), ms = tone(d.is, d.qs, &d.ps);
+        const int32_t a = mm * d.ps, b = ms * d.pm;
+        now++;
+        for (uint8_t k = 0; k < NSL; k++) {
+            sl_t *m = &sl[k];
+            const int32_t dd = a * wa[k] - b * wb[k];
+            m->phase += PLL_STEP;
+            if ((dd > 0) != (m->dprev > 0))
+                m->phase += (PLL_CTR - m->phase) >> PLL_SHIFT;
+            m->dprev = dd;
+            if (m->phase >= 65536) {
+                m->phase -= 65536;
+                const uint8_t lv = dd > 0;
+                hdlc_bit(m, lv == m->last);          /* NRZI:不变 = 1 */
+                m->last = lv;
+            }
         }
     }
 }
 
-uint8_t K10_AprsRx_Unread(void)
+uint16_t ARX_Pending(void)
 {
-    return gUnread;
+    return pend_n;
 }
 
-void K10_AprsRx_ClearUnread(void)
+const uint8_t *ARX_Frame(void)
 {
-    gUnread = 0;
+    return pend;
 }
 
-/* two lines for the main screen: "CALL  3m" and the position */
-bool K10_AprsRx_LastLines(char call_line[22], char pos_line[22])
+void ARX_Release(void)
 {
-    if (!gLastCall[0])
-        return false;
-    const uint32_t now = K10_Clock_Utc();
-    if (now > gLastUtc && gLastUtc)
-        sprintf(call_line, "%s %um", gLastCall, (unsigned)((now - gLastUtc) / 60u));
-    else
-        strcpy(call_line, gLastCall);
-    if (gLastValid) {
-        uint32_t la = (uint32_t)(gLastLat < 0 ? -gLastLat : gLastLat);
-        uint32_t lo = (uint32_t)(gLastLon < 0 ? -gLastLon : gLastLon);
-        const uint32_t lm = (la % 1000000u) * 6u / 1000u, om = (lo % 1000000u) * 6u / 1000u;
-        sprintf(pos_line, "%02u%02u.%02u%c %03u%02u.%02u%c", (unsigned)(la / 1000000u), (unsigned)(lm / 100),
-                (unsigned)(lm % 100), gLastLat < 0 ? 'S' : 'N', (unsigned)(lo / 1000000u), (unsigned)(om / 100),
-                (unsigned)(om % 100), gLastLon < 0 ? 'W' : 'E');
-    } else {
-        strcpy(pos_line, "NO FIX");
-    }
-    return true;
+    pend_n = 0;
 }
+
+#endif

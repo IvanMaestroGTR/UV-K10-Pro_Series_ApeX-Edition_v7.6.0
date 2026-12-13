@@ -33,7 +33,7 @@ a.text("T_BACK", "EXIT  BACK")
 a.text("T_QUIT", "EXIT  QUIT")
 # Launched from the menu, or a message without a valid position.
 a.text("T_NOPOS", "QR MAP\0\0NO POSITION RECEIVED.\0OPEN IT FROM AN APP THAT\0"
-                  "SENDS ONE: EPIRB 406, KEY 7.\0\0EXIT  LEAVE")
+                  "SENDS ONE: SONDE RS41, 7.\0\0EXIT  LEAVE")
 a.const("NOPOS_LINES", 7)
 entries = []
 for name, pre, mid in FORMATS:

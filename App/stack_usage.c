@@ -45,23 +45,3 @@ uint32_t STACK_FreeMinimum(void)
         cursor++;
     return (uint32_t)((uintptr_t)cursor - (uintptr_t)&_ebss);
 }
-
-bool STACK_CheckOverflow(void)
-{
-    /* If the stack pointer has dropped below the watermark-painted region,
-     * the stack has overflowed into .bss/.data. */
-    const uintptr_t stack_pointer = (uintptr_t)__get_MSP();
-    const uintptr_t bottom = (uintptr_t)&_ebss;
-    if (stack_pointer < bottom)
-        return true;
-    /* Also check the first few words of the watermark region: if any have
-     * changed, the stack has already written there. */
-    const volatile uint32_t *cursor = (volatile uint32_t *)&_ebss;
-    const volatile uint32_t *const limit = (const volatile uint32_t *)((uintptr_t)&_ebss + 64u);
-    while (cursor < limit) {
-        if (*cursor != STACK_WATERMARK)
-            return true;
-        cursor++;
-    }
-    return false;
-}

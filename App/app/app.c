@@ -52,10 +52,11 @@
 #ifdef ENABLE_K10
 #include "app/k10_gps.h"
 #include "app/k10_clock.h"
-#include "app/k10_aprs.h"
 #include "app/k10_proto.h"
 int16_t gK10VfoRssi[2] = { -200, -200 };
 #include "driver/k10_ble.h"
+#include "app/k10_audio.h"
+#include "app/k10_aprs.h"
 #endif
 #ifdef ENABLE_FEAT_F4HWN_SLEEP
     // #include "bsp/dp32g030/pwmplus.h"
@@ -1913,7 +1914,8 @@ void APP_TimeSlice10ms(void)
 #ifdef ENABLE_K10
     BOARD_K10_PowerPoll10ms();
     K10_GPS_Service10ms();
-    K10_AprsRx_Service10ms();
+
+
     /* dual watch: remember the level of whichever channel is being listened to
      * (stock shows "A-128 B-130" on the centre line while idle) */
     {
@@ -2033,6 +2035,8 @@ void APP_TimeSlice10ms(void)
 #endif
 #ifdef ENABLE_K10
     K10_BLE_Service10ms();
+    K10_AUDIO_Service10ms();
+    K10_APRS_Service10ms();
     if (UART_IsCommandAvailable(UART_PORT_BLE))
         UART_HandleCommand(UART_PORT_BLE);
 #endif
@@ -2200,7 +2204,6 @@ void APP_TimeSlice500ms(void)
     gNextTimeslice_500ms = false;
 #ifdef ENABLE_K10
     K10_Clock_Tick500ms();
-    K10_Aprs_Tick500ms();
     K10_PROTO_Tick500ms();
 #endif
 #ifdef ENABLE_FEAT_F4HWN_ACTION_PICKER
@@ -2384,11 +2387,7 @@ void APP_TimeSlice500ms(void)
     {
         BOARD_ADC_GetBatteryInfo(&gBatteryCurrentVoltage, &gBatteryCurrent);
 
-        /* In reduced-service mode, if the battery calibration divisor is
-         * invalid or the raw voltage reading is absurdly low, the radio is
-         * trapped and cannot recover. Reset to escape. */
-        if (gBatteryCalibration[3] < 1500u || gBatteryCalibration[3] > 3500u ||
-            gBatteryCurrentVoltage < 500u)
+        if (gBatteryCurrent > 500 || gBatteryCalibration[3] < gBatteryCurrentVoltage)
         {
             #ifdef ENABLE_OVERLAY
                 overlay_FLASH_RebootToBootloader();
@@ -2597,7 +2596,7 @@ static void ProcessKey(KEY_Code_t Key, bool bKeyPressed, bool bKeyHeld)
         }
         return;
     }
-    /* stock APRS popup: up/down browse, other keys close it */
+    /* the set-time screen (menu): digits, left/right, MENU, EXIT */
     if (gScreenToDisplay == DISPLAY_MAIN && K10_Clock_EditKey(Key, bKeyPressed, bKeyHeld)) {
         gUpdateDisplay = true;
         return;

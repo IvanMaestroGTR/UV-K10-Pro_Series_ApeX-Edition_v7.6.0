@@ -30,7 +30,6 @@
 #include "app/menu.h"
 #ifdef ENABLE_K10
 #include "app/k10_clock.h"
-#include "app/k10_aprs.h"
 #endif
 #include "app/scanner.h"
 #include "audio.h"
@@ -978,11 +977,8 @@ void MENU_AcceptSetting(void)
                     &gEeprom.KEY_2_SHORT_PRESS_ACTION,
                     &gEeprom.KEY_2_LONG_PRESS_ACTION,
 #ifdef ENABLE_K10
-                    &gEeprom.KEY_1_SHORT_PRESS_ACTION,
-                    &gEeprom.KEY_1_LONG_PRESS_ACTION,
-#else
-                    &gEeprom.KEY_1_SHORT_PRESS_ACTION,
-                    &gEeprom.KEY_1_LONG_PRESS_ACTION,
+                    &gEeprom.KEY_3_SHORT_PRESS_ACTION,
+                    &gEeprom.KEY_3_LONG_PRESS_ACTION,
 #endif
                     &gEeprom.KEY_M_LONG_PRESS_ACTION};
                 uint8_t sel = (uint8_t)gSubMenuSelection;
@@ -995,6 +991,7 @@ void MENU_AcceptSetting(void)
             break;
 
 #ifdef ENABLE_FEAT_F4HWN
+        case MENU_SET_PWR:
             gSetting_set_pwr = gSubMenuSelection;
             gRequestSaveChannel = 1;
             break;
@@ -1314,6 +1311,137 @@ void MENU_ShowCurrentSetting(void)
         case MENU_ROGER:
             gSubMenuSelection = gEeprom.ROGER;
             break;
+
+        case MENU_AM:
+            gSubMenuSelection = gTxVfo->Modulation;
+            break;
+
+        #ifdef ENABLE_NOAA
+            case MENU_NOAA_S:
+                gSubMenuSelection = gEeprom.NOAA_AUTO_SCAN;
+                break;
+        #endif
+
+        case MENU_DEL_CH:
+            #if 0
+                gSubMenuSelection = RADIO_FindNextChannel(gEeprom.MrChannel[0], 1, false, 1);
+            #else
+                gSubMenuSelection = RADIO_FindNextChannel(gEeprom.MrChannel[gEeprom.TX_VFO], 1, false, 1);
+            #endif
+            break;
+
+#ifndef ENABLE_FEAT_F4HWN
+        case MENU_350TX:
+            gSubMenuSelection = gSetting_350TX;
+            break;
+#endif
+
+        case MENU_F_LOCK:
+            gSubMenuSelection = gSetting_F_LOCK;
+            break;
+
+#ifndef ENABLE_FEAT_F4HWN
+        case MENU_200TX:
+            gSubMenuSelection = gSetting_200TX;
+            break;
+
+        case MENU_500TX:
+            gSubMenuSelection = gSetting_500TX;
+            break;
+
+#endif
+#ifndef ENABLE_K10
+        case MENU_350EN:
+            gSubMenuSelection = gSetting_350EN;
+            break;
+#endif
+
+#ifndef ENABLE_FEAT_F4HWN
+        case MENU_SCREN:
+            gSubMenuSelection = gSetting_ScrambleEnable;
+            break;
+#endif
+
+        #ifdef ENABLE_F_CAL_MENU
+            case MENU_F_CALI:
+                gSubMenuSelection = gEeprom.BK4819_XTAL_FREQ_LOW;
+                break;
+        #endif
+
+        case MENU_BATCAL:
+            gSubMenuSelection = gBatteryCalibration[3];
+            break;
+
+        case MENU_F1SHRT:
+        case MENU_F1LONG:
+        case MENU_F2SHRT:
+        case MENU_F2LONG:
+#ifdef ENABLE_K10
+        case MENU_F3SHRT:
+        case MENU_F3LONG:
+#endif
+        case MENU_MLONG:
+        {
+            uint8_t * fun[]= {
+                &gEeprom.KEY_1_SHORT_PRESS_ACTION,
+                &gEeprom.KEY_1_LONG_PRESS_ACTION,
+                &gEeprom.KEY_2_SHORT_PRESS_ACTION,
+                &gEeprom.KEY_2_LONG_PRESS_ACTION,
+#ifdef ENABLE_K10
+                &gEeprom.KEY_3_SHORT_PRESS_ACTION,
+                &gEeprom.KEY_3_LONG_PRESS_ACTION,
+#endif
+                &gEeprom.KEY_M_LONG_PRESS_ACTION};
+            uint8_t id = *fun[UI_MENU_GetCurrentMenuId()-MENU_F1SHRT];
+
+#ifdef ENABLE_K10
+            gSubMenuSelection = (id < ACTION_OPT_LEN && ACTION_IsAvailable(id)) ? id : ACTION_OPT_NONE;
+#else
+            gSubMenuSelection = id < ACTION_OPT_LEN ? id : ACTION_OPT_NONE;
+#endif
+            break;
+        }
+
+#ifdef ENABLE_FEAT_F4HWN
+        case MENU_SET_PWR:
+            gSubMenuSelection = gSetting_set_pwr;
+            break;
+        case MENU_SET_PTT:
+            gSubMenuSelection = gSetting_set_ptt_session;
+            break;
+        case MENU_SET_INV:
+            gSubMenuSelection = gSetting_set_inv;
+            break;
+        #ifdef ENABLE_FEAT_F4HWN_AUDIO
+        case MENU_SET_AUD:
+            if(gTxVfo->Modulation == MODULATION_AM)
+                gSubMenuSelection = gSetting_set_audio_am;
+            else if (gTxVfo->Modulation == MODULATION_USB)
+                gSubMenuSelection = 0;
+            else
+                gSubMenuSelection = gSetting_set_audio_fm;
+            break;
+        case MENU_SET_RXG:
+            gSubMenuSelection = RADIO_IsRxCompanderOn(gTxVfo) ? 1 : gSetting_set_rxg;
+            break;
+        #endif
+        #ifdef ENABLE_FEAT_F4HWN_NARROWER
+            case MENU_SET_NFM:
+                gSubMenuSelection = gSetting_set_nfm;
+                break;
+        #endif
+        #ifdef ENABLE_FEAT_F4HWN_RESCUE_OPS
+            case MENU_SET_KEY:
+                gSubMenuSelection = gEeprom.SET_KEY;
+                break;
+        #endif
+        case MENU_TX_LOCK:
+            gSubMenuSelection = gTxVfo->TX_LOCK;
+            break;
+#endif
+
+        default:
+            return;
     }
 }
 
@@ -1794,12 +1922,6 @@ static void MENU_Key_MENU(const bool bKeyPressed, const bool bKeyHeld)
         if (m == MENU_K10_CLOCK) {             /* own full-screen editor on the main screen */
             K10_Clock_EditStart();
             gRequestDisplayScreen = DISPLAY_MAIN;
-            return;
-        }
-        if (m == MENU_K10_APRS) {              /* modal APRS settings list */
-            K10_Aprs_Menu();
-            gUpdateDisplay = true;
-            gUpdateStatus  = true;
             return;
         }
 #endif

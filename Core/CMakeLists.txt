@@ -27,6 +27,9 @@ if(ENABLE_K10)
     # 16 MHz, not the library default 24 MHz (which made LL compute 72 MHz and
     # every USART baud rate 1.5x too low: BLE garbled, GPS / K-port off).
     target_compile_definitions(Core INTERFACE HSE_VALUE=16000000U)
+    # startup_py32f071xx.s (not preprocessed): unhandled interrupts go to the
+    # HardFault handler, which still obeys the power switch on the K10.
+    target_compile_options(Core INTERFACE $<$<COMPILE_LANGUAGE:ASM>:-Wa,--defsym,K10_DEFAULT_TO_HARDFAULT=1>)
 else()
     target_link_options(Core INTERFACE "-T" "${CMAKE_CURRENT_SOURCE_DIR}/py32f071xb.ld")
 endif()

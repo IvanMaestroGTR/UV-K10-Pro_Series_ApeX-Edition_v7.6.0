@@ -126,9 +126,13 @@ LoopForever:
 */
   .section .text.Default_Handler,"ax",%progbits
 Default_Handler:
-Infinite_Loop:
+.ifdef K10_DEFAULT_TO_HARDFAULT
   ldr r0, =HardFault_Handler    /* K10: still obeys the power switch */
   bx r0
+.else
+Infinite_Loop:
+  b Infinite_Loop
+.endif
   .size Default_Handler, .-Default_Handler
 
 /******************************************************************************

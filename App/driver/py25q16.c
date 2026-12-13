@@ -375,8 +375,10 @@ void PY25Q16_ReadBufferPhysical(uint32_t Address, void *pBuffer, uint32_t Size)
 }
 #endif
 
-#if defined(ENABLE_FEAT_F4HWN_EXT_FLASH_RW) || defined(ENABLE_AIRCOPY_FLASH)
+#if defined(ENABLE_FEAT_F4HWN_EXT_FLASH_RW) || defined(ENABLE_AIRCOPY_FLASH) || defined(ENABLE_K10)
 // Raw physical erase/program backing the host dump/restore UART commands.
+// K10: the APRS log, which an overlay app may append to while it runs out of
+// the sector cache (the normal write path would read a sector over it).
 // Every mutation drops the sector cache so the normal logical write path can
 // never trust stale data afterwards.
 void PY25Q16_SectorErasePhysical(uint32_t Address)

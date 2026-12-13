@@ -20,6 +20,7 @@
 #include "app/k10_proto.h"
 #include "app/k10_gps.h"
 #include "app/k10_aprs.h"
+#include "app/k10_audio.h"
 #endif
 #include "apps/app_config_proxy.h"
 
@@ -144,7 +145,7 @@ enum {
 
 /* Keep the small zero-initialized state together so callbacks can address it
  * from one base. The nonzero RNG seed stays separate to keep this in .bss. */
-#define APP_SHORTCUT_COUNT 5u   /* positions used by app_shortcut_index() */
+#define APP_SHORTCUT_COUNT 6u   /* positions used by app_shortcut_index() */
 
 static struct {
     uint16_t asset_size;
@@ -1397,6 +1398,7 @@ static int8_t app_shortcut_index(uint8_t shortcut)
     if (shortcut == APP_SHORTCUT_BEACON)   return SHORTCUT_POS(2);
     if (shortcut == APP_SHORTCUT_BEAM)     return SHORTCUT_POS(3);
     if (shortcut == APP_SHORTCUT_TONECALL) return SHORTCUT_POS(4);
+    if (shortcut == APP_SHORTCUT_APRS)     return SHORTCUT_POS(5);
     return -1;
 }
 _Static_assert(APP_SLOT_COUNT < 0xFFu, "0xFF marks a shortcut no app holds");
@@ -1607,7 +1609,8 @@ static const app_api_t app_api = {
     .si_detect        = SI4732_Detect,
     .si_io            = SI4732_Io,
     .si_patch         = SI4732_LoadSsbPatch,
-    .si_refclk        = K10_PROTO_SiRefclk
+    .si_refclk        = K10_PROTO_SiRefclk,
+    .k10_aprs         = K10_APRS_AppService
 #endif
 };
 
@@ -1760,15 +1763,14 @@ static uint8_t app_launch(uint8_t slot)
     gCurrentVfo    = gTxVfo;
     RADIO_SetupRegisters(true);
 
+#ifdef ENABLE_K10
+    /* The squelch capture (TIM3 + DMA on the ADC) would keep running under
+     * the app and break its own ADC reads (af_capture, battery). */
+    K10_AUDIO_Pause();
+#endif
     app_entry_t entry = (app_entry_t)(((uint32_t)ws + h.entry_off) | 1u);
     app_cyc_base = APP_CYC_DIAGNOSTIC_START - app_cycles_raw();
-#ifdef ENABLE_K10
-    K10_AprsRx_Suspend(true);          /* the app owns the ADC while it runs */
-#endif
     entry(&app_api);
-#ifdef ENABLE_K10
-    K10_AprsRx_Suspend(false);
-#endif
 
     /* A capture the app left open must not keep PA4 and the DAC. */
     app_af_capture_close();

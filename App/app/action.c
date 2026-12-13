@@ -38,6 +38,7 @@
 #ifdef ENABLE_K10
 #include "app/k10_gps.h"
 #include "app/k10_aprs.h"
+#include "driver/keyboard.h"
 #endif
 #include "audio.h"
 #ifdef ENABLE_FMRADIO_EMBEDDED
@@ -149,8 +150,8 @@ void (*const action_opt_table[ACTION_OPT_LEN])(void) = {
 #ifdef ENABLE_K10
     [ACTION_OPT_GPS] = &ACTION_Gps,
     [ACTION_OPT_BLE] = &ACTION_Ble,
-    [ACTION_OPT_APRS_POS] = &ACTION_AprsPos,
-    [ACTION_OPT_APRS_SMS] = &ACTION_AprsSms,
+    [ACTION_OPT_APRS] = &ACTION_Aprs,
+    [ACTION_OPT_APRS_LOG] = &ACTION_AprsLog,
 #endif
 };
 
@@ -165,8 +166,8 @@ static_assert(ACTION_OPT_TONECALL == 24);
 static_assert(ACTION_OPT_SPECTRUM == 25);
 static_assert(ACTION_OPT_GPS == 26);
 static_assert(ACTION_OPT_BLE == 27);
-static_assert(ACTION_OPT_APRS_POS == 28);
-static_assert(ACTION_OPT_APRS_SMS == 29);
+static_assert(ACTION_OPT_APRS == 28);
+static_assert(ACTION_OPT_APRS_LOG == 29);
 
 bool ACTION_IsAvailable(uint8_t action)
 {
@@ -600,6 +601,46 @@ void ACTION_Spectrum(void)
 #endif
 
 #ifdef ENABLE_K10
+/* stock "APRS POS": APRS TX (shortcut aprs) sends one frame and returns */
+void ACTION_Aprs(void)
+{
+    K10_APRS_SetOneshot(true);
+    ACTION_LaunchApp(APP_SHORTCUT_APRS);
+    K10_APRS_SetOneshot(false);         /* not installed, or it did not ask */
+}
+
+/* A frame received on the main screen: the APRS Log app shows it as a popup
+ * (the APRS RX screen; it closes by itself after a few seconds). Launched from
+ * the main loop once the radio is idle on the main screen: squelch closed (the
+ * frame's carrier gone), no TX, scan, F, input or key down. */
+void ACTION_AprsView(void)
+{
+    if (!K10_APRS_ViewPending())
+        return;
+    if (gScreenToDisplay != DISPLAY_MAIN || gCurrentFunction == FUNCTION_TRANSMIT ||
+        gCurrentFunction == FUNCTION_INCOMING || gCurrentFunction == FUNCTION_MONITOR ||
+        gScanStateDir != SCAN_OFF || gCssBackgroundScan || gWasFKeyPressed || gInputBoxIndex ||
+        gDTMF_InputMode || GPIO_IsPttPressed() || KEYBOARD_Poll() != KEY_INVALID)
+        return;
+    if (!APP_OverlayShortcutInstalled(APP_SHORTCUT_APRSLOG)) {
+        K10_APRS_ViewDone();
+        return;
+    }
+    K10_APRS_ViewStart(true);
+    APP_LaunchOverlayShortcut(APP_SHORTCUT_APRSLOG);
+    K10_APRS_ViewDone();
+    gRequestDisplayScreen = DISPLAY_MAIN;
+    gUpdateDisplay = true;
+    gUpdateStatus  = true;
+}
+
+void ACTION_AprsLog(void)
+{
+    K10_APRS_ViewStart(false);          /* the APRS Log app, as the log */
+    ACTION_LaunchApp(APP_SHORTCUT_APRSLOG);
+    K10_APRS_ViewDone();
+}
+
 void ACTION_Gps(void)
 {
     K10_GPS_SetEnabled(!gSetting_k10_gps);
@@ -614,22 +655,9 @@ void ACTION_Ble(void)
     gUpdateStatus = true;
 }
 
-void ACTION_AprsPos(void)
-{
-    if (K10_Aprs_SendPosition() != K10_APRS_TX_OK)
-        gBeepToPlay = BEEP_500HZ_60MS_DOUBLE_BEEP_OPTIONAL;
-}
-
-void ACTION_AprsSms(void)
-{
-    K10_Aprs_EditSms();
-    gUpdateDisplay = true;
-    gUpdateStatus  = true;
-}
-
 void ACTION_K10Side3(bool bLongPress)
 {
-    const uint8_t action = bLongPress ? gEeprom.KEY_1_LONG_PRESS_ACTION : gEeprom.KEY_1_SHORT_PRESS_ACTION;
+    const uint8_t action = bLongPress ? gEeprom.KEY_3_LONG_PRESS_ACTION : gEeprom.KEY_3_SHORT_PRESS_ACTION;
     ACTION_Execute(action);
 }
 #endif

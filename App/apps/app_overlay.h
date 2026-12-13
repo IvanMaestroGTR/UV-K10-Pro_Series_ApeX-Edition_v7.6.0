@@ -117,6 +117,8 @@
 #define APP_SHORTCUT_BEACON   0x04u
 #define APP_SHORTCUT_BEAM     0x08u
 #define APP_SHORTCUT_TONECALL 0x03u
+#define APP_SHORTCUT_APRS     0x05u   /* APRS TX: side-key action APRS */
+#define APP_SHORTCUT_APRSLOG  0x06u   /* APRS Log: K10 received-frame popup and log */
 
 /* Optional resident facilities an app may require.  Requirements live in the
  * previously reserved header bytes, so app_header_t remains 64 bytes. */

@@ -27,9 +27,6 @@
 #include "driver/gpio.h"
 #include "driver/system.h"
 #include "driver/systick.h"
-#ifdef N7SIX_APEX
-#include "driver/mdc.h"   // ApeX-only MDC roger variants (own N7SIX copyright)
-#endif
 
 #define PIN_CSN GPIO_MAKE_PIN(GPIOF, LL_GPIO_PIN_9)
 #ifdef ENABLE_K10
@@ -1958,12 +1955,6 @@ void BK4819_PlayRoger(BK4819_FilterBandwidth_t Bandwidth)
     } else if (gEeprom.ROGER == ROGER_MODE_MDC) {
         BK4819_PlayRogerMDC();
     }
-#ifdef N7SIX_APEX
-    // ApeX-only MDC roger variants (MDC-EP / MDC-2P / MDC-EL), see driver/mdc.c.
-    else {
-        MDC_PlayApexRoger(Bandwidth);
-    }
-#endif
 }
 
 void BK4819_Enable_AfDac_DiscMode_TxDsp(void)

@@ -1,0 +1,102 @@
+name: Release
+
+# Push a tag v<K10_BLE_VERSION> (App/version.h) to publish:
+#  - a GitHub release with the firmware, all K10 apps (zip) and manifest.json
+#  - GitHub Pages (Settings -> Pages -> Source: GitHub Actions) with the same
+#    files, read by the web flasher https://f0c.github.io/uv-k10-pro-flasher/
+# Run it by hand with a tag to republish that release's own files with the
+# current manifest script and App/apps/descriptions.json (nothing is rebuilt).
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to republish (e.g. v1.0.0)'
+        required: true
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Version
+      id: ver
+      env:
+        GH_TOKEN: ${{ github.token }}
+        INPUT_TAG: ${{ inputs.tag }}
+      run: |
+        if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+          case "$INPUT_TAG" in v*) ;; *) echo "::error::tag must start with v"; exit 1 ;; esac
+          v=${INPUT_TAG#v}
+          gh release view "$INPUT_TAG" >/dev/null
+        else
+          v=$(sed -n 's/^#define K10_BLE_VERSION "\(.*\)"$/\1/p' App/version.h)
+          test -n "$v"
+          if [ "$GITHUB_REF_NAME" != "v$v" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match K10_BLE_VERSION $v"; exit 1
+          fi
+        fi
+        echo "version=$v" >> "$GITHUB_OUTPUT"
+
+    - name: Build firmware and K10 apps
+      if: github.event_name == 'push'
+      run: |
+        chmod +x compile-firmware.sh compile-app.sh
+        ./compile-firmware.sh K10
+        APP_TARGET=k10 ./compile-app.sh All
+
+    - name: Take the files of the published release
+      if: github.event_name == 'workflow_dispatch'
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        v=${{ steps.ver.outputs.version }}
+        mkdir -p build/K10 build/Apps-K10
+        gh release download "v$v" -p "k10pro.v$v.bin" -p "k10pro-apps.v$v.zip" -D dl
+        cp "dl/k10pro.v$v.bin" build/K10/f4hwn.k10.bin
+        unzip -q "dl/k10pro-apps.v$v.zip" -d build/Apps-K10
+
+    - name: Lay out the release
+      run: |
+        v=${{ steps.ver.outputs.version }}
+        python3 tools/release_manifest.py --version "$v" \
+          --fw build/K10/f4hwn.k10.bin --apps build/Apps-K10 --out site
+        (cd "site/v$v/apps" && zip -q "../k10pro-apps.v$v.zip" *.app)
+
+    - name: Update manifest.json on the release
+      if: github.event_name == 'workflow_dispatch'
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: gh release upload "${{ inputs.tag }}" site/manifest.json --clobber
+
+    - name: GitHub release
+      if: github.event_name == 'push'
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        v=${{ steps.ver.outputs.version }}
+        gh release create "$GITHUB_REF_NAME" \
+          "site/v$v/k10pro.v$v.bin" "site/v$v/k10pro-apps.v$v.zip" site/manifest.json \
+          --title "K10 Pro BLE v$v" \
+          --notes "Firmware k10pro.v$v.bin and all overlay apps built for the UV-K10 Pro (APP_TARGET=k10). Install both from the web flasher: https://f0c.github.io/uv-k10-pro-flasher/"
+
+    - uses: actions/configure-pages@v5
+    - uses: actions/upload-pages-artifact@v3
+      with:
+        path: site
+    - id: deploy
+      uses: actions/deploy-pages@v4

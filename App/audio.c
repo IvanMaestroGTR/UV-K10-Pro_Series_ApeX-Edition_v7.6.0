@@ -23,9 +23,7 @@
     #include "driver/bk1080.h"
 #endif
 #include "driver/bk4819.h"
-#include "driver/bk4819-regs.h"
 #include "driver/gpio.h"
-#include "driver/mdc.h"
 #include "driver/system.h"
 #include "driver/systick.h"
 #include "driver/voice.h"
@@ -48,13 +46,7 @@ static const uint16_t BEEP_Classic_array[][3] = { /* Tone    Duration    Repeats
     [BEEP_500HZ_30MS]                             = {500,    30,         1      },
     [BEEP_600HZ_30MS]                             = {600,    30,         1      },
 #endif
-    [BEEP_880HZ_60MS_TRIPLE_BEEP]                 = {880,    60,         3      },
-#ifdef N7SIX_APEXLABS
-    [BEEP_ROGER_MDC]                              = {0,      0,          0      },
-    [BEEP_ROGER_MDC_EP]                           = {0,      0,          0      },
-    [BEEP_ROGER_MDC_2P]                           = {0,      0,          0      },
-    [BEEP_ROGER_MDC_EL]                           = {0,      0,          0      },
-#endif
+    [BEEP_880HZ_60MS_TRIPLE_BEEP]                 = {880,    60,         3      }
 };
 
 BEEP_Type_t gBeepToPlay = BEEP_NONE;
@@ -74,13 +66,6 @@ void AUDIO_PlayBeep(BEEP_Type_t Beep)
 
     if (gCurrentFunction == FUNCTION_MONITOR)
         return;
-
-#ifdef N7SIX_APEX
-    /* Roger+MDC beep types - MDC transmission handled by driver/mdc.c */
-    if (Beep >= BEEP_ROGER_MDC && Beep <= BEEP_ROGER_MDC_EL) {
-        return;
-    }
-#endif
 
     if (Beep >= ARRAY_SIZE(BEEP_Classic_array))
         return;

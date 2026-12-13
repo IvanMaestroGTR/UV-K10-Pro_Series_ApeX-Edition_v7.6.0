@@ -14,7 +14,7 @@ def step(number,label):
   print(f"\r  🔨 {'CW QSO Auto':<13} [{number}/4] {label:<8}",end="",flush=True)
 step(1,"assets")
 run([sys.executable,"gen_assets.py","cwqsoauto_assets.bin","cwqsoauto_assets.h"])
-flags="-mcpu=cortex-m0plus -mthumb -Os -fno-jump-tables -std=gnu11 -ffreestanding -fno-builtin -fno-common -fomit-frame-pointer -ffunction-sections -fdata-sections -Wall -Wextra -Werror -fstack-usage".split()
+flags="-mcpu=cortex-m0plus -mthumb -Os -fno-jump-tables -std=gnu11 -ffreestanding -fno-builtin -fno-common -fomit-frame-pointer -ffunction-sections -fdata-sections -Wall -Wextra -Werror -fstack-usage".split()+os.environ.get("APP_EXTRA_CFLAGS","").split()
 assert "--measure" not in sys.argv, "Use the strict production linker"
 step(2,"compile")
 run([cc,*flags,"-nostdlib","-nostartfiles","-T","app.ld","-Wl,--defsym,APP_VMA="+vma,"-Wl,--gc-sections","-Wl,-Map=cwqsoauto.map","-Wl,--build-id=none","-Wl,--no-warn-rwx-segments","cwqsoauto_app.c","-lgcc","-o","cwqsoauto.elf"])

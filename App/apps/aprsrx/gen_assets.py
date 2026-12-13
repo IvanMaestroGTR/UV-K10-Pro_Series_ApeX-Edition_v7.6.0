@@ -92,35 +92,5 @@ a.const("SYM_BYTES", BYTES_PER_ICON)
 a.u32("DEMOD_INIT", [2048 << 4] + [0] * 8 + [64, 64] + [0] * 18)
 a.i8("COS1200", cos_table(1200))            # 8 entries
 a.i8("COS2200", cos_table(2200))            # 48 entries
-
-# Compass asset: small round dial (17x17px, 3 pages) with course marking
-def _gen_compasset():
-    px = set(); c = 8
-    # Circle midpoint radius 8
-    x, y = 0, 8
-    d = 1 - 8
-    while x <= y:
-        px.add((c+x,c+y)); px.add((c-x,c+y)); px.add((c+x,c-y)); px.add((c-x,c-y))
-        if d < 0: d += 2*x + 3
-        else: d += 2*(x-y) + 5; y -= 1
-        x += 1
-    # Cardinal marks at radius 12
-    for k in (0,90,180,270):
-        a = math.radians(k)
-        for i in range(1,13): px.add((c+round(i*math.sin(a)), c-round(i*math.cos(a))))
-    # Build 3-page bitmap (17 bytes/page, 24 rows total)
-    out = bytearray(51)
-    for page in range(3):
-        for x in range(17):
-            byte = 0
-            for y_loc in range(8):
-                y_g = page*8 + y_loc
-                if y_g < 56 and (x,y_g) in px: byte |= (1<<y_loc)
-            out[page*17+x] = byte
-    return bytes(out)
-
-a.raw("COMPASS", _gen_compasset())
-a.const("COMPASS_W", 17)
-a.const("COMPASS_PAGES", 3)
 if __name__ == "__main__":
     a.main()

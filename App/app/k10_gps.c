@@ -1,21 +1,4 @@
-/* Copyright 2026 N7SIX
- * https://github.com/n7six
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     http://www.apache.org/licenses/LICENSE-2.0
- *
- *     Unless required by applicable law or agreed to in writing, software
- *     distributed under the License is distributed on an "AS IS" BASIS,
- *     WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- *     See the License for the specific language governing permissions and
- *     limitations under the License.
- *
- *
- * GPS (Global Positioning System) support for the UV-K10 Pro radio.
- * Uses a CASIC AT6558-class GNSS module connected via USART1.
+/* UV-K10 Pro built-in GNSS (CASIC AT6558-class module).
  *
  * Hardware (stock 8.02.16): module power = BK4829 GPIO6, NMEA on USART1
  * (PA9/PA10, shared with the K-port programming cable). The module talks at
@@ -32,8 +15,6 @@
 
 #include <string.h>
 #include "app/k10_gps.h"
-#include "app/k10_nmea.h"
-#include "app/k10_aprs.h"
 #include "driver/bk4819.h"
 #include "driver/keyboard.h"
 #include "driver/st7565.h"
@@ -49,41 +30,116 @@
 
 #define GPS_DMA_CHANNEL LL_DMA_CHANNEL_2   /* same channel as driver/uart.c */
 
-static k10_nmea_t gGps;
+typedef struct {
+    char time[9];      /* hh:mm:ss */
+    char date[9];      /* dd/mm/yy */
+    char lat[13];      /* ddmm.mmmmm N */
+    char lon[14];      /* dddmm.mmmmm E */
+    char alt[9];       /* metres */
+    char sats[3];
+    char valid;        /* RMC status 'A' / 'V' */
+    uint32_t sentences;
+} gps_info_t;
+
+static gps_info_t gGps;
 static bool       gSi;   /* Si4732 fitted (detected when the page opens) */
+static char       gLine[96];
+static uint8_t    gLineLen;
+
+static uint8_t hexval(char c)
+{
+    if (c >= '0' && c <= '9') return (uint8_t)(c - '0');
+    if (c >= 'A' && c <= 'F') return (uint8_t)(c - 'A' + 10);
+    return 0xFF;
+}
+
+/* Copy NMEA field n (0 = talker+type) of the current line into dst. */
+static void field(unsigned n, char *dst, unsigned size)
+{
+    const char *p = gLine;
+    while (n && *p) { if (*p++ == ',') n--; }
+    unsigned i = 0;
+    while (*p && *p != ',' && *p != '*' && i + 1 < size) dst[i++] = *p++;
+    dst[i] = 0;
+}
+
+/* "hhmmss..." -> "hh:mm:ss" (sep ':') or "ddmmyy" -> "dd/mm/yy" */
+static void split3(char *dst, const char *f, char sep)
+{
+    dst[0] = f[0]; dst[1] = f[1]; dst[2] = sep;
+    dst[3] = f[2]; dst[4] = f[3]; dst[5] = sep;
+    dst[6] = f[4]; dst[7] = f[5]; dst[8] = 0;
+}
+
+static void parse_line(void)
+{
+    /* checksum: "$....*hh" */
+    char *star = strchr(gLine, '*');
+    if (gLine[0] != '$' || !star || hexval(star[1]) > 15 || hexval(star[2]) > 15)
+        return;
+    uint8_t sum = 0;
+    for (const char *p = gLine + 1; p < star; p++) sum ^= (uint8_t)*p;
+    if (sum != (uint8_t)(hexval(star[1]) << 4 | hexval(star[2])))
+        return;
+
+    const char *type = gLine + 3;   /* skip "$GN" / "$GP" / "$BD" */
+    char f[16], h[3];
+
+    if (memcmp(type, "RMC", 3) == 0) {
+        field(1, f, sizeof(f));
+        if (strlen(f) >= 6)
+            split3(gGps.time, f, ':');
+        field(2, f, sizeof(f));
+        gGps.valid = f[0];
+        field(3, f, 11); field(4, h, sizeof(h));
+        if (f[0]) sprintf(gGps.lat, "%s %s", f, h);
+        field(5, f, 12); field(6, h, sizeof(h));
+        if (f[0]) sprintf(gGps.lon, "%s %s", f, h);
+        field(9, f, sizeof(f));
+        if (strlen(f) >= 6)
+            split3(gGps.date, f, '/');
+        gGps.sentences++;
+    } else if (memcmp(type, "GGA", 3) == 0) {
+        field(7, gGps.sats, sizeof(gGps.sats));
+        field(9, gGps.alt, sizeof(gGps.alt));
+        gGps.sentences++;
+    }
+}
+
+static void feed(uint8_t c)
+{
+    if (c == '$') gLineLen = 0;
+    if (c == '\r' || c == '\n') {
+        if (gLineLen) {
+            gLine[gLineLen] = 0;
+            parse_line();
+        }
+        gLineLen = 0;
+        return;
+    }
+    if (gLineLen < sizeof(gLine) - 1)
+        gLine[gLineLen++] = (char)c;
+}
 
 static void draw(bool on)
 {
-    char s[32];
-    uint16_t v;
-    const uint8_t ft = K10_GPS_FixType();
+    char s[24];
     UI_DisplayClear();
     (void)on;
-    snprintf(s, sizeof(s), "GPS %s  %s", gSetting_k10_gps ? "ON" : "PAGE",
-             K10_GPS_HasFix() ? (ft == 3 ? "3D FIX" : ft == 2 ? "2D FIX" : "FIX")
-                              : (gGps.sentences ? "NO FIX" : "--"));
+    sprintf(s, "GNSS %s %s", gSetting_k10_gps ? "ON" : "PAGE",
+            gGps.valid == 'A' ? "FIX" : (gGps.sentences ? "NO FIX" : "--"));
     UI_PrintStringSmallBold(s, 0, 0, 0);
-    snprintf(s, sizeof(s), "UTC %s %s", gGps.time[0] ? gGps.time : "--:--:--", gGps.date);
+    sprintf(s, "UTC %s %s", gGps.time[0] ? gGps.time : "--:--:--", gGps.date);
     UI_PrintStringSmallNormal(s, 0, 0, 1);
-    snprintf(s, sizeof(s), "LAT %s", gGps.lat[0] ? gGps.lat : "-");
+    sprintf(s, "LAT %s", gGps.lat[0] ? gGps.lat : "-");
     UI_PrintStringSmallNormal(s, 0, 0, 2);
-    snprintf(s, sizeof(s), "LON %s", gGps.lon[0] ? gGps.lon : "-");
+    sprintf(s, "LON %s", gGps.lon[0] ? gGps.lon : "-");
     UI_PrintStringSmallNormal(s, 0, 0, 3);
-    snprintf(s, sizeof(s), "ALT %sm SAT %s", gGps.alt[0] ? gGps.alt : "-", gGps.sats[0] ? gGps.sats : "-");
+    sprintf(s, "ALT %sm SAT %s", gGps.alt[0] ? gGps.alt : "-", gGps.sats[0] ? gGps.sats : "-");
     UI_PrintStringSmallNormal(s, 0, 0, 4);
-    if (K10_GPS_Speed(&v))
-        snprintf(s, sizeof(s), "SPD %u.%ukm/h", (unsigned)(v / 10), (unsigned)(v % 10));
-    else
-        strcpy(s, "SPD -");
-    if (K10_GPS_Course(&v)) {
-        size_t used = strlen(s);
-        if (used < sizeof(s) - 1)
-            snprintf(s + used, sizeof(s) - used, " CRS %03u", (unsigned)v);
-    }
+    sprintf(s, "NMEA %u  SI4732 %s", (unsigned)gGps.sentences, gSi ? "YES" : "NO");
     UI_PrintStringSmallNormal(s, 0, 0, 5);
-    snprintf(s, sizeof(s), "NMEA %u  SI4732 %s", (unsigned)gGps.sentences, gSi ? "YES" : "NO");
-    UI_PrintStringSmallNormal(s, 0, 0, 6);
-    UI_PrintStringSmallNormal(gSetting_k10_gps ? "* GPS OFF  EXIT" : "* GPS ON   EXIT", 0, 0, 7);
+    UI_PrintStringSmallNormal(gSetting_k10_gps ? "* GNSS OFF EXIT" : "* GNSS ON  EXIT", 0, 0, 6);
     ST7565_BlitFullScreen();
 }
 
@@ -99,15 +155,17 @@ static void apply(bool on)
     K10_GpsPower(on);
     UART_SetBaudRate(on ? 9600 : 38400);     /* GPS 9600 / K-port programming 38400 */
     gRd = (uint8_t)(sizeof(UART_DMA_Buffer) - LL_DMA_GetDataLength(DMA1, GPS_DMA_CHANNEL));
-    if (on)
-        K10_NMEA_Reset(&gGps);
+    if (on) {
+        memset(&gGps, 0, sizeof(gGps));
+        gLineLen = 0;
+    }
 }
 
 static void drain(void)
 {
     const uint8_t wr = (uint8_t)(sizeof(UART_DMA_Buffer) - LL_DMA_GetDataLength(DMA1, GPS_DMA_CHANNEL));
     while (gRd != wr)
-        K10_NMEA_Feed(&gGps, UART_DMA_Buffer[gRd++]);
+        feed(UART_DMA_Buffer[gRd++]);
 }
 
 void K10_GPS_SetEnabled(bool on)
@@ -122,41 +180,9 @@ bool K10_GPS_Active(void)
     return gApplied && gGps.sentences != 0;
 }
 
-/* RMC says valid and GSA (when seen) does not report "no fix", as stock */
 bool K10_GPS_HasFix(void)
 {
-    return gApplied && gGps.valid == 'A' && gGps.fix != 1;
-}
-
-uint8_t K10_GPS_FixType(void)
-{
-    return gApplied ? gGps.fix : 0;
-}
-
-/* ground speed in 0.1 km/h (fix only) */
-bool K10_GPS_Speed(uint16_t *dkmh)
-{
-    if (!K10_GPS_HasFix() || gGps.speed_dkmh == K10_NMEA_UNKNOWN)
-        return false;
-    *dkmh = gGps.speed_dkmh;
-    return true;
-}
-
-/* course over ground in degrees (fix only, absent while standing still) */
-bool K10_GPS_Course(uint16_t *deg)
-{
-    if (!K10_GPS_HasFix() || gGps.course == K10_NMEA_UNKNOWN)
-        return false;
-    *deg = gGps.course;
-    return true;
-}
-
-uint8_t K10_GPS_AprsMotion(char out[7])
-{
-    uint16_t s, c;
-    if (!K10_GPS_Speed(&s) || !K10_GPS_Course(&c))
-        return 0;
-    return K10_NMEA_AprsCse(s, c, out);
+    return gApplied && gGps.valid == 'A';
 }
 
 /* APRS position "ddmm.mmN" / "dddmm.mmE" from the last RMC (fix only) */
@@ -264,7 +290,6 @@ void K10_GPS_Page(void)
     for (;;) {
         drain();
         SYSTEM_DelayMs(10);
-        K10_AprsRx_Service10ms();
 
         /* keys act on release */
         const KEY_Code_t key = KEYBOARD_Poll();
@@ -317,7 +342,6 @@ void K10_GPS_SetPhonePos(uint32_t lat, char ns, uint32_t lon, char ew)
     gPhoneValid = true;
 }
 
-/* the phone's position from the BLE handshake, in microdegrees */
 bool K10_GPS_PhonePos(int32_t *lat_ude, int32_t *lon_ude)
 {
     if (!gPhoneValid)

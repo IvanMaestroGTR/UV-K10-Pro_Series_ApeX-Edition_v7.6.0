@@ -48,8 +48,6 @@ typedef enum {
 
 uint16_t          lowBatteryCountdown;
 const uint16_t    lowBatteryPeriod = 30;
-static uint8_t    gBatteryLowDebounce;   /* consecutive sub-threshold readings before declaring low */
-#define BATTERY_LOW_DEBOUNCE  3
 
 volatile uint16_t gPowerSave_10ms;
 
@@ -167,49 +165,7 @@ void BATTERY_GetReadings(const bool bDisplayBatteryLevel)
     const uint8_t  PreviousBatteryLevel = gBatteryDisplayLevel;
     const uint16_t Voltage              = (gBatteryVoltages[0] + gBatteryVoltages[1] + gBatteryVoltages[2] + gBatteryVoltages[3]) / 4;
 
-    /* Sanity check: reject obviously invalid raw ADC readings (shorted
-     * ADC, not-yet-configured channel, or crosstalk from APRS RX audio
-     * channel). A 12-bit ADC on the K10 battery divider should read
-     * roughly 1200-2400 for a healthy 6-9V pack. Readings outside
-     * 800-3500 are treated as stale and excluded from the average. */
-    uint16_t sorted[4];
-    uint8_t  nsorted = 0;
-    for (uint8_t i = 0; i < 4; i++)
-    {
-        if (gBatteryVoltages[i] >= 800u && gBatteryVoltages[i] <= 3500u)
-            sorted[nsorted++] = gBatteryVoltages[i];
-    }
-    /* Insertion sort so we can compute a median for outlier rejection. */
-    for (uint8_t i = 1; i < nsorted; i++)
-    {
-        uint16_t key = sorted[i];
-        uint8_t  j   = i;
-        while (j > 0 && sorted[j - 1] > key)
-        {
-            sorted[j] = sorted[j - 1];
-            j--;
-        }
-        sorted[j] = key;
-    }
-    /* Median of valid samples (0 if none). */
-    const uint16_t median = (nsorted > 0) ? sorted[nsorted / 2] : 0;
-    /* Average only samples within +/-30% of the median — this drops a single
-     * noise spike that would otherwise drag the mean below the low threshold. */
-    uint32_t robust_sum = 0;
-    uint8_t  robust_count = 0;
-    for (uint8_t i = 0; i < nsorted; i++)
-    {
-        if (nsorted <= 2 ||
-            ((uint32_t)sorted[i] * 10u >= (uint32_t)median * 7u &&   /* >= 70% of median */
-             (uint32_t)sorted[i] * 10u <= (uint32_t)median * 13u))    /* <= 130% of median */
-        {
-            robust_sum += sorted[i];
-            robust_count++;
-        }
-    }
-    const uint16_t VoltageAvg = (robust_count > 0) ? (uint16_t)(robust_sum / robust_count) : Voltage;
-
-    gBatteryVoltageAverage = (VoltageAvg * 760) / gBatteryCalibration[3];
+    gBatteryVoltageAverage = (Voltage * 760) / gBatteryCalibration[3];
 
 #ifdef ENABLE_K10
     /* stock K10: bars from the factory calibration thresholds (raw ADC, about
@@ -218,35 +174,15 @@ void BATTERY_GetReadings(const bool bDisplayBatteryLevel)
      * The generic gBatteryCalibration[5] (forced to the K5's 2300) does not
      * match the K10 ADC scale and flagged a full / charging battery. */
     const uint16_t c4 = gBatteryCalibration[4];
-    if (c4 >= 1000u && c4 <= 4000u && (uint32_t)VoltageAvg * 8u >= (uint32_t)c4 * 9u)
-    {
+    if (c4 >= 1000u && c4 <= 4000u && (uint32_t)Voltage * 8u >= (uint32_t)c4 * 9u)
         gBatteryDisplayLevel = 7;                 /* overvoltage */
-        gBatteryLowDebounce = 0;                  /* clear any pending low debounce */
-    }
-    else if (VoltageAvg < gBatteryCalibration[1])
-    {
-        /* Hysteresis: require several consecutive sub-threshold readings
-         * before declaring low, so a single noise spike cannot trigger a
-         * false "LOW BATTERY". Recovery requires consecutive good readings
-         * to avoid flickering at the threshold boundary. */
-        if (++gBatteryLowDebounce >= BATTERY_LOW_DEBOUNCE)
-            gBatteryDisplayLevel = 1;             /* low: blinks */
-        else
-            gBatteryDisplayLevel = PreviousBatteryLevel; /* hold last good level */
-    }
-    else
-    {
-        /* Symmetric debounce: require BATTERY_LOW_DEBOUNCE consecutive
-         * above-threshold readings before clearing the low state. */
-        if (gBatteryLowDebounce > 0) {
-            gBatteryLowDebounce--;
-            gBatteryDisplayLevel = PreviousBatteryLevel; /* hold during debounce */
-        } else {
-            gBatteryDisplayLevel = 2;                 /* empty outline */
-            for (uint8_t i = 1; i <= 4; i++)
-                if (VoltageAvg >= gBatteryCalibration[i]) gBatteryDisplayLevel = (uint8_t)(2 + i);
-            if (gBatteryDisplayLevel > 6) gBatteryDisplayLevel = 6;
-        }
+    else if (Voltage < gBatteryCalibration[1])
+        gBatteryDisplayLevel = 1;                 /* low: blinks */
+    else {
+        gBatteryDisplayLevel = 2;                 /* empty outline */
+        for (uint8_t i = 1; i <= 4; i++)
+            if (Voltage >= gBatteryCalibration[i]) gBatteryDisplayLevel = (uint8_t)(2 + i);
+        if (gBatteryDisplayLevel > 6) gBatteryDisplayLevel = 6;
     }
     if (1) {}                                     /* skip the generic curve below */
     else

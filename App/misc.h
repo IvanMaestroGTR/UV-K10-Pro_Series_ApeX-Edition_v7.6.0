@@ -223,6 +223,7 @@ extern enum BacklightOnRxTx_t gSetting_backlight_on_tx_rx;
 #ifdef ENABLE_K10
     extern bool               gSetting_k10_gps;
     extern bool               gSetting_k10_ble;
+    extern uint8_t            gSetting_k10_aprs_pos;
 #endif
     extern bool               gSetting_set_ptt_session;
     #ifdef ENABLE_FEAT_F4HWN_DEBUG
@@ -375,7 +376,7 @@ extern uint8_t               gVFO_RSSI_bar_level[2];
 
 // battery critical, limit functionality to minimum
 extern uint8_t               gReducedService;
-extern volatile uint8_t      gBatteryVoltageIndex;
+extern uint8_t               gBatteryVoltageIndex;
 
 // we are searching CTCSS/DCS inside RX ctcss/dcs menu
 extern bool         gCssBackgroundScan;

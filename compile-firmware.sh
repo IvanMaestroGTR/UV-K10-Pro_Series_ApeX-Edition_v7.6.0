@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# N7SIX ApeXLabs v7.6.0 - custom firmware build script
 set -euo pipefail
 
 # ---------------------------------------------
@@ -20,7 +19,11 @@ set -euo pipefail
 IMAGE=uvk1-uvk5v3
 RELEASE_PRESETS=(Fusion Service K10)
 FLASH_LIMIT=$((118 * 1024))
-K10_FLASH_LIMIT=$((120 * 1024))   # K10 app at 0x08002000, 120 KiB (Core/CMakeLists.txt patches the linker script)
+K10_FLASH_LIMIT=$((120 * 1024))   # K10: application from 0x08002000 to the end of the 128 KiB part
+
+flash_limit_for() {
+  if [[ "$1" == "K10" ]]; then echo "$K10_FLASH_LIMIT"; else echo "$FLASH_LIMIT"; fi
+}
 RAM_LIMIT=$((16 * 1024))
 ASSETS_LIMIT=$((16 * 1024))   # firmware asset zone of a slot (MB_ASSET_SLOT_SIZE)
 
@@ -141,7 +144,7 @@ build_preset() {
   log_file="$(mktemp)"
   bin_file=""
 
-  find "build/${preset}" -maxdepth 1 -type f -name 'n7six.*' -delete 2>/dev/null || true
+  find "build/${preset}" -maxdepth 1 -type f -name 'f4hwn.*' -delete 2>/dev/null || true
 
   if (( QUIET )); then
     printf "🔨 Building %-10s ... " "$preset"
@@ -188,12 +191,12 @@ build_preset() {
     return "$status"
   fi
 
-  bin_file=$(find "build/${preset}" -maxdepth 1 -type f -name 'n7six.*.bin' | head -1)
+  bin_file="build/${preset}/f4hwn.${preset_slug}.bin"
   if [[ -z "$bin_file" || ! -f "$bin_file" ]]; then
     if (( QUIET )); then
       printf "❌ FAILED\n"
     fi
-    echo "❌ Expected binary not found (n7six.*.bin in build/${preset}/)"
+    echo "❌ Expected binary not found: $bin_file"
     if (( QUIET )); then
       cat "$log_file"
     fi
@@ -203,9 +206,8 @@ build_preset() {
 
   # With firmware assets, the .bin is the release package (image + asset
   # pack): the internal flash only holds the image.
-  image_file=$(find "build/${preset}" -maxdepth 1 -type f -name 'n7six.*.image.bin' | head -1)
-  if [[ -n "$image_file" && -f "$image_file" ]]; then
-    flash_size="$(wc -c < "$image_file")"
+  if [[ -f "build/${preset}/f4hwn.${preset_slug}.image.bin" ]]; then
+    flash_size="$(wc -c < "build/${preset}/f4hwn.${preset_slug}.image.bin")"
   else
     flash_size="$(wc -c < "$bin_file")"
   fi
@@ -232,9 +234,8 @@ build_preset() {
   RESULT_FLASH_SIZES+=("$flash_size")
   RESULT_RAM_SIZES+=("$ram_size")
   # Asset pack (32-byte header + payload), empty when the preset has none.
-  assets_file=$(find "build/${preset}" -maxdepth 1 -type f -name 'n7six.*.assets.bin' | head -1)
-  if [[ -n "$assets_file" && -f "$assets_file" ]]; then
-    RESULT_ASSET_SIZES+=("$(wc -c < "$assets_file" | tr -d ' ')")
+  if [[ -f "build/${preset}/f4hwn.${preset_slug}.assets.bin" ]]; then
+    RESULT_ASSET_SIZES+=("$(wc -c < "build/${preset}/f4hwn.${preset_slug}.assets.bin" | tr -d ' ')")
   else
     RESULT_ASSET_SIZES+=("")
   fi
@@ -260,7 +261,7 @@ print_summary() {
   local ram_used_kib100 ram_free_kib100 ram_used_kib ram_free_kib
 
   echo ""
-  printf "💾 Flash (limit: %d B / %d.00 KiB, K10: %d B / %d.00 KiB)\n" "$FLASH_LIMIT" "$((FLASH_LIMIT / 1024))" \
+  printf "💾 Flash (limit: %d B / %d.00 KiB, K10 %d B / %d.00 KiB)\n" "$FLASH_LIMIT" "$((FLASH_LIMIT / 1024))" \
     "$K10_FLASH_LIMIT" "$((K10_FLASH_LIMIT / 1024))"
   printf "%-10s | %10s | %10s | %10s | %10s | %7s\n" \
     "Preset" "Used (B)" "Used (KiB)" "Free (B)" "Free (KiB)" "Usage"
@@ -269,8 +270,7 @@ print_summary() {
 
   for i in "${!RESULT_PRESETS[@]}"; do
     flash_used="${RESULT_FLASH_SIZES[$i]}"
-    flash_limit=$FLASH_LIMIT
-    [[ "${RESULT_PRESETS[$i]}" == K10 ]] && flash_limit=$K10_FLASH_LIMIT
+    flash_limit=$(flash_limit_for "${RESULT_PRESETS[$i]}")
     flash_free=$((flash_limit - flash_used))
     flash_bp=$(((flash_used * 10000 + flash_limit / 2) / flash_limit))
     flash_used_kib100=$(((flash_used * 100 + 512) / 1024))

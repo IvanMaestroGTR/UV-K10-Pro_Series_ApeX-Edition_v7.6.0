@@ -51,6 +51,8 @@ SHORTCUTS = {
     "beacon": cdefine("app_overlay.h", "APP_SHORTCUT_BEACON"),
     "beam": cdefine("app_overlay.h", "APP_SHORTCUT_BEAM"),
     "tonecall": cdefine("app_overlay.h", "APP_SHORTCUT_TONECALL"),
+    "aprs": cdefine("app_overlay.h", "APP_SHORTCUT_APRS"),
+    "aprslog": cdefine("app_overlay.h", "APP_SHORTCUT_APRSLOG"),
 }
 CAPABILITIES = {
     "fm": cdefine("app_overlay.h", "APP_CAP_FM"),

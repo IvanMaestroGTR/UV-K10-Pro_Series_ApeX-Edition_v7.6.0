@@ -442,12 +442,12 @@ void UI_MultibootSelector(void)
         }
         if (key == KEY_UP)
         {
-            selected = (uint8_t)((selected + MB_SLOT_COUNT - 1u) % MB_SLOT_COUNT);
+            selected = (uint8_t)((selected + 1u) % MB_SLOT_COUNT);
             continue;
         }
         if (key == KEY_DOWN)
         {
-            selected = (uint8_t)((selected + 1u) % MB_SLOT_COUNT);
+            selected = (uint8_t)((selected + MB_SLOT_COUNT - 1u) % MB_SLOT_COUNT);
             continue;
         }
         if (key != KEY_MENU)

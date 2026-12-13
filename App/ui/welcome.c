@@ -323,7 +323,7 @@ void UI_DisplayWelcome(void)
 
 #ifdef ENABLE_FEAT_F4HWN
 #ifdef ENABLE_K10
-        static const char kCapsule[] = "K10 Pro BLE v" K10_BLE_VERSION;
+        static const char kCapsule[] = "N7SIX K10 Pro v" K10_BLE_VERSION;
 #else
         const char *const kCapsule = DisplayVersion;
 #endif
@@ -376,7 +376,7 @@ void UI_DisplayWelcome(void)
         */
 
 #ifdef ENABLE_K10
-        UI_PrintStringSmallNormal("Based on F4HWN", 0, 127, 6);
+        UI_PrintStringSmallNormal("ApeXLabs", 0, 127, 6);
 #else
         sprintf(WelcomeString3, "%s Edition", Edition);
         UI_PrintStringSmallNormal(WelcomeString3, 0, 127, 6);

@@ -186,6 +186,10 @@ enable_feature(ENABLE_FLASHLIGHT
 
 # ---- CUSTOM MODS ----
 
+enable_feature(N7SIX_APEX
+    driver/mdc.c
+)
+
 enable_feature(ENABLE_SPECTRUM
     app/spectrum.c
 )

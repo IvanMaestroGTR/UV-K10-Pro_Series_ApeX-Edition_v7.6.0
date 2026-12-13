@@ -144,7 +144,7 @@ build_preset() {
   log_file="$(mktemp)"
   bin_file=""
 
-  find "build/${preset}" -maxdepth 1 -type f -name 'f4hwn.*' -delete 2>/dev/null || true
+  find "build/${preset}" -maxdepth 1 -type f -name "${preset_slug}.*" -delete 2>/dev/null || true
 
   if (( QUIET )); then
     printf "🔨 Building %-10s ... " "$preset"
@@ -191,7 +191,10 @@ build_preset() {
     return "$status"
   fi
 
-  bin_file="build/${preset}/f4hwn.${preset_slug}.bin"
+  # Dynamically find the .bin binary file produced by CMake.
+  # CMake may name it based on the TARGET variable (e.g. n7six.k10.bin),
+  # not just ${preset_slug}.bin, so search for any .bin file.
+  bin_file=$(find "build/${preset}" -maxdepth 1 -type f -name '*.bin' 2>/dev/null | head -n 1)
   if [[ -z "$bin_file" || ! -f "$bin_file" ]]; then
     if (( QUIET )); then
       printf "❌ FAILED\n"
@@ -206,8 +209,8 @@ build_preset() {
 
   # With firmware assets, the .bin is the release package (image + asset
   # pack): the internal flash only holds the image.
-  if [[ -f "build/${preset}/f4hwn.${preset_slug}.image.bin" ]]; then
-    flash_size="$(wc -c < "build/${preset}/f4hwn.${preset_slug}.image.bin")"
+  if [[ -f "build/${preset}/${preset_slug}.image.bin" ]]; then
+    flash_size="$(wc -c < "build/${preset}/${preset_slug}.image.bin")"
   else
     flash_size="$(wc -c < "$bin_file")"
   fi
@@ -234,8 +237,8 @@ build_preset() {
   RESULT_FLASH_SIZES+=("$flash_size")
   RESULT_RAM_SIZES+=("$ram_size")
   # Asset pack (32-byte header + payload), empty when the preset has none.
-  if [[ -f "build/${preset}/f4hwn.${preset_slug}.assets.bin" ]]; then
-    RESULT_ASSET_SIZES+=("$(wc -c < "build/${preset}/f4hwn.${preset_slug}.assets.bin" | tr -d ' ')")
+  if [[ -f "build/${preset}/${preset_slug}.assets.bin" ]]; then
+    RESULT_ASSET_SIZES+=("$(wc -c < "build/${preset}/${preset_slug}.assets.bin" | tr -d ' ')")
   else
     RESULT_ASSET_SIZES+=("")
   fi

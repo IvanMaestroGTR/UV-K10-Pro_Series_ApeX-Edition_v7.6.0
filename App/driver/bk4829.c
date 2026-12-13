@@ -28,6 +28,8 @@
 #include "driver/system.h"
 #include "driver/systick.h"
 
+#include "driver/mdc.h"
+
 #define PIN_CSN GPIO_MAKE_PIN(GPIOF, LL_GPIO_PIN_9)
 #ifdef ENABLE_K10
 /* K10: BK4829 SCK/SDA on PF5/PF6, CS still PF9 */
@@ -1955,6 +1957,11 @@ void BK4819_PlayRoger(BK4819_FilterBandwidth_t Bandwidth)
     } else if (gEeprom.ROGER == ROGER_MODE_MDC) {
         BK4819_PlayRogerMDC();
     }
+#ifdef N7SIX_APEX
+    else if (gEeprom.ROGER >= ROGER_MODE_MDC_EP && gEeprom.ROGER <= ROGER_MODE_MDC_EL) {
+        MDC_PlayApexRoger(Bandwidth);
+    }
+#endif
 }
 
 void BK4819_Enable_AfDac_DiscMode_TxDsp(void)

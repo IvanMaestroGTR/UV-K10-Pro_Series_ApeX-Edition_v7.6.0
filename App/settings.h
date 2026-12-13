@@ -157,7 +157,10 @@ enum ACTION_OPT_t {
 enum ROGER_Mode_t {
     ROGER_MODE_OFF = 0,
     ROGER_MODE_ROGER,
-    ROGER_MODE_MDC
+    ROGER_MODE_MDC,
+    ROGER_MODE_MDC_EP,   /* MDC-1200L extended-preamble roger      */
+    ROGER_MODE_MDC_2P,   /* MDC SelCall / Call Alert x2 roger      */
+    ROGER_MODE_MDC_EL    /* MDC Emergency x3 roger                 */
 };
 typedef enum ROGER_Mode_t ROGER_Mode_t;
 

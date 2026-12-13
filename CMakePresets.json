@@ -102,8 +102,9 @@
                 "ENABLE_AGC_SHOW_DATA": false,
                 "ENABLE_UART_RW_BK_REGS": false,
                 "ENABLE_SWD": false,
+                "N7SIX_APEX": true,
                 "VERSION_STRING_1": "v0.22",
-                "VERSION_STRING_2": "v7.0.0"
+                "VERSION_STRING_2": "v7.6.0"
             }
         },
         {
@@ -136,8 +137,8 @@
                 "ENABLE_FEAT_F4HWN_MULTIBOOT_OVERLAY": true,
                 "ENABLE_FLASHLIGHT": false,
                 "ENABLE_SWD": false,
-                "EDITION_STRING": "K10",
-                "TARGET": "f4hwn.k10"
+                "EDITION_STRING": "ApeXLabs",
+                "TARGET": "n7six.k10"
             }
         },
         {

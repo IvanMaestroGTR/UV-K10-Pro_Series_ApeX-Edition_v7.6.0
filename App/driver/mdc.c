@@ -29,7 +29,6 @@
 
 #define MDC1200_FEC_K          7u
 #define MDC1200_SYNC_LEN       5u
-#define MDC1200_ENCODED_LEN    (MDC1200_SYNC_LEN + (MDC1200_FEC_K * 2u))
 #define MDC1200_PACKET_CAP     42u
 #define MDC1200_FSK_TX_GAIN    96u
 #define MDC_TX_BIT_TICKS       39870u

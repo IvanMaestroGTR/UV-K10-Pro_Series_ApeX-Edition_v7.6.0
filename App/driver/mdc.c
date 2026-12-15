@@ -24,16 +24,15 @@
 
 #include "driver/bk4819.h"
 #include "driver/system.h"
+#include "py32f0xx.h"
 #include "settings.h"
 
 #define MDC1200_FEC_K          7u
 #define MDC1200_SYNC_LEN       5u
 #define MDC1200_ENCODED_LEN    (MDC1200_SYNC_LEN + (MDC1200_FEC_K * 2u))
 #define MDC1200_PACKET_CAP     42u
-#define MDC1200_COMBINED_CAP   256u
 #define MDC1200_FSK_TX_GAIN    96u
-
-static const uint8_t MDC1200_PreambleBytes[2] = { 0x00u, 0xFFu };
+#define MDC_TX_BIT_TICKS       39870u
 static const uint8_t MDC1200_Sync[MDC1200_SYNC_LEN] =
     { 0x07u, 0x09u, 0x2Au, 0x44u, 0x6Fu };
 
@@ -121,10 +120,9 @@ static void MDC1200_XorModulation(uint8_t *data, size_t size)
 }
 
 /*
- * Faithful port of TrueMDC MDC1200_encode_single_packet().
- * The initial 00 FF bytes are part of the encoded packet. The hardware
- * transmitter deliberately skips these two bytes when filling its FIFO,
- * exactly as the original BK4819_send_MDC1200() does.
+ * Port of TrueMDC Gen8.5 MDC1200_encode_single_packet().
+ * Gen8.5 starts the encoded packet at the 5-byte sync word. It does NOT
+ * prepend the legacy 00 FF bytes used by the old hardware-FSK transmitter.
  */
 static size_t MDC1200_EncodePostID(uint8_t *packet, uint16_t unit_id)
 {
@@ -132,10 +130,8 @@ static size_t MDC1200_EncodePostID(uint8_t *packet, uint16_t unit_id)
     uint8_t *end;
     uint16_t crc;
 
-    memcpy(packet, MDC1200_PreambleBytes, sizeof(MDC1200_PreambleBytes));
-    payload = packet + sizeof(MDC1200_PreambleBytes);
-    memcpy(payload, MDC1200_Sync, sizeof(MDC1200_Sync));
-    payload += MDC1200_SYNC_LEN;
+    memcpy(packet, MDC1200_Sync, sizeof(MDC1200_Sync));
+    payload = packet + MDC1200_SYNC_LEN;
 
     payload[0] = 0x01u; /* POST ID opcode */
     payload[1] = 0x00u;
@@ -158,116 +154,104 @@ static uint16_t MDC1200_ScaleFrequency(uint16_t frequency)
 }
 
 /*
- * Faithful BK4819 FFSK FIFO transmitter from TrueMDC's
- * BK4819_send_MDC1200(). This is intentionally NOT software tone toggling:
- * REG_58 selects hardware FFSK 1200/1800, REG_72/70 configure Tone-2,
- * and the encoded stream is clocked from the chip's FSK FIFO.
+ * TrueMDC Gen8.5 software FFSK transmitter.
  *
- * The configured MDCPre value is passed as the original preamble-cycle
- * count. The UI's existing mapping (OFF=0, +1=2 ... +7=8) is preserved.
+ * The BK4829's Tone-1 generator (REG_70/REG_71) is the modem. REG_58,
+ * REG__59, the FSK FIFO, and the hardware FFSK packet engine are never used.
+ * Each 1200-baud symbol is timed from SysTick while the tone generator
+ * switches between 1200 Hz (mark/1) and 1800 Hz (space/0).
  */
 void MDC1200_SendPostID(void)
 {
+    uint16_t saved_reg30;
     uint8_t packet[MDC1200_PACKET_CAP];
-    uint8_t combined_packet[MDC1200_COMBINED_CAP];
-    size_t combined_size = 0u;
-    const size_t mdc_size = MDC1200_EncodePostID(packet, gEeprom.MDC1200_ID);
     const uint8_t preamble_duration = gEeprom.MDC1200_PREAMBLE_DURATION;
-    const uint16_t fsk_reg59 =
-        (0u << 15) | /* TX FIFO clear */
-        (0u << 14) | /* RX FIFO clear */
-        (0u << 13) | /* scrambling off */
-        (0u << 12) | /* RX disabled */
-        (0u << 11) | /* TX disabled until FIFO is loaded */
-        (0u << 10) |
-        (0u << 9) |
-        (0u << 8) |
-        (0u << 4) |  /* minimum hardware preamble */
-        (1u << 3) |  /* 4-byte sync selection */
-        (0u << 0);
+    const unsigned int preamble_cycles =
+        (preamble_duration != 0u) ? preamble_duration : 1u;
+    const unsigned int mdc_size =
+        (unsigned int)MDC1200_EncodePostID(packet, gEeprom.MDC1200_ID);
 
-    /* Same byte-exact alternating preamble construction as TrueMDC. */
-    for (unsigned int cycle = 0u; cycle < preamble_duration; ++cycle) {
-        const unsigned int space_size = (cycle == 0u) ? 1u : 4u;
+    saved_reg30 = BK4819_ReadRegister(BK4819_REG_30);
+    BK4819_EnterTxMute();
 
-        memset(combined_packet + combined_size, 0x00, space_size);
-        combined_size += space_size;
+    BK4819_WriteRegister(BK4819_REG_70,
+                         BK4819_REG_70_ENABLE_TONE1 |
+                         ((MDC1200_FSK_TX_GAIN & 0x7Fu) <<
+                          BK4819_REG_70_SHIFT_TONE1_TUNING_GAIN));
 
-        memset(combined_packet + combined_size, 0xFF, 3u);
-        combined_size += 3u;
-    }
+    /* Start at 1800 Hz: bit 0 / space. */
+    BK4819_WriteRegister(BK4819_REG_71, MDC1200_ScaleFrequency(1800u));
 
-    if ((combined_size + mdc_size) > sizeof(combined_packet))
-        return;
-
-    memcpy(combined_packet + combined_size, packet, mdc_size);
-    combined_size += mdc_size;
-
-    /* Hardware FFSK TX: 1200 Hz mark (Tone-2), 1800 Hz space. */
-    BK4819_WriteRegister(0x58,
-        (1u << 13) | /* FFSK 1200/1800 TX */
-        (7u << 10) | /* FFSK 1200/1800 RX mode */
-        (0u << 8) |
-        (0u << 6) |
-        (0u << 4) |
-        (1u << 1) |
-        (1u << 0));
-
-    BK4819_WriteRegister(0x72, MDC1200_ScaleFrequency(1200u));
-    BK4819_WriteRegister(0x70,
-        (1u << 7) | (MDC1200_FSK_TX_GAIN & 0x7Fu));
-
-    BK4819_WriteRegister(0x5A, 0x0000u);
-    BK4819_WriteRegister(0x5B, 0x0000u);
-    BK4819_WriteRegister(0x5C, 0x5625u);
-    BK4819_WriteRegister(0x5D, (uint16_t)((combined_size - 1u) << 8));
-
-    /* Clear both FIFOs, then release them before loading TX data. */
-    BK4819_WriteRegister(0x59, (1u << 15) | (1u << 14) | fsk_reg59);
-    BK4819_WriteRegister(0x59, fsk_reg59);
+    BK4819_EnableTXLink();
+    BK4819_ExitTxMute();
 
     /*
-     * TrueMDC starts at combined_packet + 2: the leading 00 FF in the
-     * encoded packet are intentionally not sent through the FIFO.
-     * FIFO words are little-endian (first stream byte in the low byte).
+     * Match Gen8.5 timing exactly: SysTick is clocked at 48 MHz and the
+     * calibrated symbol period is 39,870 ticks. IRQs are masked for this
+     * short signalling burst to avoid scheduler/ISR timing jitter.
      */
     {
-        const size_t load_size = combined_size - 2u;
-        size_t offset = 2u;
+        const uint32_t bit_ticks_q8 = MDC_TX_BIT_TICKS << 8;
+        const uint32_t reload       = SysTick->LOAD + 1u;
+        const uint16_t reg71_1200   = MDC1200_ScaleFrequency(1200u);
+        const uint16_t reg71_1800   = MDC1200_ScaleFrequency(1800u);
+        const uint32_t primask      = __get_PRIMASK();
+        uint32_t acc_q8 = 0u;
+        uint32_t last;
+        uint8_t cur_bit = 0u;
+        unsigned int byte_index;
 
-        while (offset + 1u < combined_size) {
-            const uint16_t word = (uint16_t)combined_packet[offset] |
-                                  ((uint16_t)combined_packet[offset + 1u] << 8);
-            BK4819_WriteRegister(0x5F, word);
-            offset += 2u;
+        __disable_irq();
+        last = SysTick->VAL;
+
+#define MDC_TX_SEND_SYMBOL(symbol_value) do { \
+            const uint8_t bit = (uint8_t)(symbol_value); \
+            if (bit != cur_bit) { \
+                BK4819_WriteRegister(BK4819_REG_71, bit ? reg71_1200 : reg71_1800); \
+                cur_bit = bit; \
+            } \
+            for (;;) { \
+                const uint32_t now = SysTick->VAL; \
+                const uint32_t delta = (last >= now) ? (last - now) : (last + reload - now); \
+                last = now; \
+                acc_q8 += delta << 8; \
+                if (acc_q8 >= bit_ticks_q8) { \
+                    acc_q8 -= bit_ticks_q8; \
+                    break; \
+                } \
+            } \
+        } while (0)
+
+        /*
+         * Gen8.5 preamble: 33 space symbols (1800 Hz), then 20 mark
+         * symbols (1200 Hz), repeated preamble_cycles times. With MDCPre
+         * OFF the normal one-cycle preamble is still sent; +1..+7 use the
+         * stored 2..8 extended cycles exactly as the current menu maps them.
+         */
+        for (unsigned int cycle = 0u; cycle < preamble_cycles; ++cycle) {
+            for (unsigned int symbol = 0u; symbol < 33u; ++symbol)
+                MDC_TX_SEND_SYMBOL(0u);
+            for (unsigned int symbol = 0u; symbol < 20u; ++symbol)
+                MDC_TX_SEND_SYMBOL(1u);
         }
 
-        if (load_size & 1u)
-            BK4819_WriteRegister(0x5F, combined_packet[offset]);
-    }
-
-    BK4819_WriteRegister(0x3F, BK4819_REG_3F_FSK_TX_FINISHED);
-    BK4819_WriteRegister(0x59, (1u << 11) | fsk_reg59);
-
-    /* Same completion interrupt polling and 500 ms guard as TrueMDC. */
-    {
-        unsigned int timeout = 500u / 4u;
-
-        while (timeout-- > 0u) {
-            SYSTEM_DelayMs(4u);
-            if (BK4819_ReadRegister(0x0C) & 1u) {
-                BK4819_WriteRegister(0x02, 0u);
-                if (BK4819_ReadRegister(0x02) & BK4819_REG_02_FSK_TX_FINISHED)
-                    break;
-            }
+        /* Encoded sync and payload, MSB-first, exactly as Gen8.5. */
+        for (byte_index = 0u; byte_index < mdc_size; ++byte_index) {
+            for (int bit_index = 7; bit_index >= 0; --bit_index)
+                MDC_TX_SEND_SYMBOL((packet[byte_index] >> bit_index) & 1u);
         }
+
+#undef MDC_TX_SEND_SYMBOL
+
+        if (primask == 0u)
+            __enable_irq();
     }
 
-    /* Stop FFSK TX and leave the modem disabled, as in the reference port. */
-    BK4819_WriteRegister(0x59, fsk_reg59);
-    BK4819_WriteRegister(0x3F, 0u);
-    BK4819_WriteRegister(0x70, 0u);
-    BK4819_WriteRegister(0x58, 0u);
+    /* Stop Tone-1 and restore the transmit path exactly as Gen8.5 does. */
+    BK4819_EnterTxMute();
+    BK4819_WriteRegister(BK4819_REG_70, 0u);
+    BK4819_WriteRegister(BK4819_REG_30, saved_reg30);
+    BK4819_ExitTxMute();
 }
 
 #endif /* ENABLE_K10 */

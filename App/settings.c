@@ -346,7 +346,22 @@ gEeprom.FreqChannel[1]   = IS_FREQ_CHANNEL(Data16[5]) ? Data16[5] : (FREQ_CHANNE
     #ifdef ENABLE_FEAT_F4HWN_AUDIO
         gSetting_set_rxg = (Data[0] < 2) ? Data[0] : true;
     #endif
+#ifdef ENABLE_K10
+    gEeprom.ROGER                          = (Data[1] <  3) ? Data[1] : ROGER_MODE_OFF;
+    {
+        /* Data[7] high nibble 0x8 marks a saved MDC configuration. This
+         * distinguishes an erased flash block from the valid unit ID 0xFFFF. */
+        const uint8_t mdc_config = Data[7];
+        const uint8_t preamble = mdc_config & 0x0Fu;
+        const bool valid = (mdc_config & 0xF0u) == 0x80u &&
+                           (preamble == 0u || (preamble >= 2u && preamble <= 8u));
+        gEeprom.MDC1200_ID = valid
+            ? (uint16_t)(((uint16_t)Data[6] << 8) | Data[5]) : 0u;
+        gEeprom.MDC1200_PREAMBLE_DURATION = valid ? preamble : 0u;
+    }
+#else
     gEeprom.ROGER                          = (Data[1] <  6) ? Data[1] : ROGER_MODE_OFF;
+#endif
     gEeprom.REPEATER_TAIL_TONE_ELIMINATION = (Data[2] < 11) ? Data[2] : 0;
     gEeprom.TX_VFO                         = (Data[3] <  2) ? Data[3] : 0;
 #ifdef ENABLE_K10
@@ -1229,6 +1244,11 @@ void SETTINGS_SaveSettings(void)
     State[2] = gEeprom.REPEATER_TAIL_TONE_ELIMINATION;
     State[3] = gEeprom.TX_VFO;
     State[4] = gEeprom.BATTERY_TYPE;
+#ifdef ENABLE_K10
+    State[5] = (uint8_t)gEeprom.MDC1200_ID;
+    State[6] = (uint8_t)(gEeprom.MDC1200_ID >> 8);
+    State[7] = (uint8_t)(0x80u | (gEeprom.MDC1200_PREAMBLE_DURATION & 0x0Fu));
+#endif
 
     // 0x0ED0
     State = SecBuf + 0x40;

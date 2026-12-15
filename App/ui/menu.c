@@ -219,10 +219,19 @@ const char gSubMenu_ROGER[][8] FW_ASSET =
     "OFF",
     "ROGER",
     "MDC",
+#ifndef ENABLE_K10
     "MDC-EP",
     "MDC-2P",
     "MDC-EL"
+#endif
 };
+
+#ifdef ENABLE_K10
+const char gSubMenu_MDC_PRE[][4] FW_ASSET =
+{
+    "OFF", "+1", "+2", "+3", "+4", "+5", "+6", "+7"
+};
+#endif
 
 const char gSubMenu_RESET[][4] FW_ASSET =
 {
@@ -1476,6 +1485,26 @@ void UI_DisplayMenu(void)
             MENU_SET_CHOICES(gSubMenu_PONMSG);
             goto copy_menu_choice;
 
+#ifdef ENABLE_K10
+        case MENU_MDC_PRE:
+            MENU_SET_CHOICES(gSubMenu_MDC_PRE);
+            goto copy_menu_choice;
+
+        case MENU_MDC_ID:
+            if (gMdcEditActive) {
+                UI_PrintStringSmall(gMdcEdit, menu_item_x1, menu_item_x2, 3);
+                if (gMdcEditIndex < 4u) {
+                    UI_PrintStringSmall("^",
+                        menu_item_x1 + (((menu_item_x2 - menu_item_x1) - 28) + 1) / 2 +
+                        (7 * gMdcEditIndex), 0, 4);
+                }
+                already_printed = true;
+            } else {
+                sprintf(String, "%04X", gEeprom.MDC1200_ID);
+            }
+            break;
+#endif
+
         case MENU_ROGER:
             MENU_SET_CHOICES(gSubMenu_ROGER);
             goto copy_menu_choice;
@@ -1974,7 +2003,11 @@ void UI_DisplayMenu(void)
 #ifdef ENABLE_FEAT_F4HWN_MULTIBOOT
          m == MENU_SET_CFG  ||
 #endif
-         m == MENU_DEL_CH) && gAskForConfirmation)
+         m == MENU_DEL_CH
+#ifdef ENABLE_K10
+         || m == MENU_MDC_ID
+#endif
+         ) && gAskForConfirmation)
     {   // display confirmation
         char *pPrintStr = (gAskForConfirmation == 1) ? "SURE?" : "WAIT!";
         UI_PrintString(pPrintStr, menu_item_x1, menu_item_x2, 5, 8);

@@ -28,13 +28,16 @@
 #include "driver/gpio.h"
 #include "driver/system.h"
 #include "driver/systick.h"
+#include "driver/mdc.h"
 
 
 #define PIN_CSN GPIO_MAKE_PIN(GPIOF, LL_GPIO_PIN_9)
 #define PIN_SCL GPIO_MAKE_PIN(GPIOB, LL_GPIO_PIN_8)
 #define PIN_SDA GPIO_MAKE_PIN(GPIOB, LL_GPIO_PIN_9)
 
+#ifndef ENABLE_K10
 static const uint16_t FSK_RogerTable[7] = {0xF1A2, 0x7446, 0x61A4, 0x6544, 0x4E8A, 0xE044, 0xEA84};
+#endif
 
 static const uint8_t DTMF_TONE1_GAIN = 65;
 static const uint8_t DTMF_TONE2_GAIN = 93;
@@ -1775,6 +1778,7 @@ static void BK4819_PlayRogerNormal(BK4819_FilterBandwidth_t Bandwidth)
 }
 
 
+#ifndef ENABLE_K10
 void BK4819_PlayRogerMDC(void)
 {
     struct reg_value {
@@ -1823,14 +1827,21 @@ void BK4819_PlayRogerMDC(void)
     BK4819_WriteRegister(BK4819_REG_58, 0x0000);
 }
 
+#endif /* !ENABLE_K10 */
+
 void BK4819_PlayRoger(BK4819_FilterBandwidth_t Bandwidth)
 {
     if (gEeprom.ROGER == ROGER_MODE_ROGER) {
         BK4819_PlayRogerNormal(Bandwidth);
+#ifdef ENABLE_K10
+    } else if (gEeprom.ROGER == ROGER_MODE_MDC) {
+        MDC1200_SendPostID();
+#else
     } else if (gEeprom.ROGER == ROGER_MODE_MDC) {
         BK4819_PlayRogerMDC();
     } else if (gEeprom.ROGER >= ROGER_MODE_MDC_EP && gEeprom.ROGER <= ROGER_MODE_MDC_EL) {
         MDC_PlayApexRoger(Bandwidth);
+#endif
     }
 }
 

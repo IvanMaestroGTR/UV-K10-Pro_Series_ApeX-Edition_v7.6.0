@@ -157,10 +157,12 @@ enum ACTION_OPT_t {
 enum ROGER_Mode_t {
     ROGER_MODE_OFF = 0,
     ROGER_MODE_ROGER,
-    ROGER_MODE_MDC,
-    ROGER_MODE_MDC_EP,   /* MDC-1200L extended-preamble roger      */
-    ROGER_MODE_MDC_2P,   /* MDC SelCall / Call Alert x2 roger      */
-    ROGER_MODE_MDC_EL    /* MDC Emergency x3 roger                 */
+    ROGER_MODE_MDC
+#ifndef ENABLE_K10
+    , ROGER_MODE_MDC_EP,
+    ROGER_MODE_MDC_2P,
+    ROGER_MODE_MDC_EL
+#endif
 };
 typedef enum ROGER_Mode_t ROGER_Mode_t;
 
@@ -242,6 +244,10 @@ typedef struct {
     uint8_t               AUTO_KEYPAD_LOCK;
     POWER_OnDisplayMode_t POWER_ON_DISPLAY_MODE;
     ROGER_Mode_t          ROGER;
+#ifdef ENABLE_K10
+    uint16_t              MDC1200_ID;
+    uint8_t               MDC1200_PREAMBLE_DURATION;
+#endif
     uint8_t               REPEATER_TAIL_TONE_ELIMINATION;
     uint8_t               KEY_1_SHORT_PRESS_ACTION;
     uint8_t               KEY_1_LONG_PRESS_ACTION;

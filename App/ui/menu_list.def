@@ -84,6 +84,10 @@
     MENU_ITEM("Voice",       MENU_VOICE         )
 #endif
     MENU_ITEM("Roger",       MENU_ROGER         )
+#ifdef ENABLE_K10
+    MENU_ITEM("MDCPre",      MENU_MDC_PRE       )
+    MENU_ITEM("MDC ID",      MENU_MDC_ID        )
+#endif
     MENU_ITEM("STE",         MENU_STE           )
     MENU_ITEM("RP STE",      MENU_RP_STE        )
     MENU_ITEM("1 Call",      MENU_1_CALL        )

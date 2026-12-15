@@ -28,6 +28,13 @@
     #include "app/action.h"
 #endif
 #include "app/menu.h"
+
+#ifdef ENABLE_K10
+char gMdcEdit[5] = "0000";
+uint8_t gMdcEditIndex = 0;
+bool gMdcEditActive = false;
+static const uint8_t gMdcPreambleMap[8] = {0u, 2u, 3u, 4u, 5u, 6u, 7u, 8u};
+#endif
 #ifdef ENABLE_K10
 #include "app/k10_clock.h"
 #endif
@@ -326,6 +333,11 @@ int MENU_GetLimits(uint8_t menu_id, int32_t *pMin, int32_t *pMax)
             //*pMin = 0;
             *pMax = ARRAY_SIZE(gSubMenu_ROGER) - 1;
             break;
+#ifdef ENABLE_K10
+        case MENU_MDC_PRE:
+            *pMax = 7;
+            break;
+#endif
 
         case MENU_PONMSG:
             //*pMin = 0;
@@ -870,6 +882,28 @@ void MENU_AcceptSetting(void)
             gEeprom.ROGER = gSubMenuSelection;
             break;
 
+#ifdef ENABLE_K10
+        case MENU_MDC_PRE:
+            gEeprom.MDC1200_PREAMBLE_DURATION =
+                gMdcPreambleMap[(uint8_t)gSubMenuSelection & 7u];
+            gRequestSaveSettings = true;
+            break;
+
+        case MENU_MDC_ID: {
+            uint16_t id = 0u;
+            for (unsigned int i = 0u; i < 4u; ++i) {
+                const char c = gMdcEdit[i];
+                const uint8_t nibble = (c >= '0' && c <= '9')
+                    ? (uint8_t)(c - '0') : (uint8_t)(c - 'A' + 10);
+                id = (uint16_t)((id << 4) | (nibble & 0x0Fu));
+            }
+            gEeprom.MDC1200_ID = id;
+            gRequestSaveSettings = true;
+            gMdcEditActive = false;
+            break;
+        }
+#endif
+
         case MENU_AM:
             gTxVfo->Modulation     = gSubMenuSelection;
             gRequestSaveChannel = 1;
@@ -1312,6 +1346,18 @@ void MENU_ShowCurrentSetting(void)
             gSubMenuSelection = gEeprom.ROGER;
             break;
 
+#ifdef ENABLE_K10
+        case MENU_MDC_PRE:
+            gSubMenuSelection = 0;
+            for (unsigned int i = 0u; i < 8u; ++i) {
+                if (gMdcPreambleMap[i] == gEeprom.MDC1200_PREAMBLE_DURATION) {
+                    gSubMenuSelection = (int32_t)i;
+                    break;
+                }
+            }
+            break;
+#endif
+
         case MENU_AM:
             gSubMenuSelection = gTxVfo->Modulation;
             break;
@@ -1479,6 +1525,18 @@ static void MENU_Key_0_to_9(KEY_Code_t Key, bool bKeyPressed, bool bKeyHeld)
         return;
 
     gBeepToPlay = BEEP_1KHZ_60MS_OPTIONAL;
+
+#ifdef ENABLE_K10
+    if (UI_MENU_GetCurrentMenuId() == MENU_MDC_ID && gMdcEditActive) {
+        if (!bKeyHeld && gMdcEditIndex < 4u) {
+            gMdcEdit[gMdcEditIndex] = (char)('0' + (Key - KEY_0));
+            if (++gMdcEditIndex >= 4u)
+                gAskForConfirmation = 1;
+            gRequestDisplayScreen = DISPLAY_MENU;
+        }
+        return;
+    }
+#endif
 
     if (gScanMixEditorActive)
     {
@@ -1748,6 +1806,19 @@ static void MENU_Key_EXIT(bool bKeyPressed, bool bKeyHeld)
         return;
     }
 
+#ifdef ENABLE_K10
+    if (UI_MENU_GetCurrentMenuId() == MENU_MDC_ID && gMdcEditActive) {
+        if (!bKeyPressed || bKeyHeld)
+            return;
+        gMdcEditActive = false;
+        gIsInSubMenu = false;
+        gAskForConfirmation = 0;
+        gFlagAcceptSetting = false;
+        gRequestDisplayScreen = DISPLAY_MENU;
+        return;
+    }
+#endif
+
     if (MENU_IsEditingName())
     {
         if (!bKeyPressed)
@@ -1952,8 +2023,24 @@ static void MENU_Key_MENU(const bool bKeyPressed, const bool bKeyHeld)
             edit_index          = -1;
         }
 
+#ifdef ENABLE_K10
+        if (m == MENU_MDC_ID) {
+            sprintf(gMdcEdit, "%04X", gEeprom.MDC1200_ID);
+            gMdcEditIndex = 0;
+            gMdcEditActive = true;
+        }
+#endif
         return;
     }
+
+#ifdef ENABLE_K10
+    if (UI_MENU_GetCurrentMenuId() == MENU_MDC_ID &&
+        gMdcEditActive && gMdcEditIndex < 4u) {
+        if (++gMdcEditIndex < 4u)
+            return;
+        gAskForConfirmation = 0;
+    }
+#endif
 
     if (UI_MENU_GetCurrentMenuId() == MENU_MEM_NAME)
     {
@@ -2020,6 +2107,9 @@ static void MENU_Key_MENU(const bool bKeyPressed, const bool bKeyHeld)
         if (m == MENU_RESET  ||
             m == MENU_MEM_CH ||
             m == MENU_DEL_CH ||
+#ifdef ENABLE_K10
+            m == MENU_MDC_ID ||
+#endif
 #ifdef ENABLE_FEAT_F4HWN_MULTIBOOT
             m == MENU_SET_CFG ||
 #endif
@@ -2206,6 +2296,22 @@ static void MENU_Key_UP_DOWN(bool bKeyPressed, bool bKeyHeld, int8_t Direction)
         gMenuCursor = NUMBER_AddWithWraparound(gMenuCursor, -Direction, 0, gMenuListCount - 1);
         gFlagRefreshSetting = true;   // rearme le timeout menu (ShowCurrentSetting saute au niveau CAT)
         gRequestDisplayScreen = DISPLAY_MENU;
+        return;
+    }
+#endif
+
+#ifdef ENABLE_K10
+    if (UI_MENU_GetCurrentMenuId() == MENU_MDC_ID &&
+        gIsInSubMenu && gMdcEditActive) {
+        if (gMdcEditIndex < 4u) {
+            int value = (gMdcEdit[gMdcEditIndex] <= '9')
+                ? gMdcEdit[gMdcEditIndex] - '0'
+                : gMdcEdit[gMdcEditIndex] - 'A' + 10;
+            value = (value + Direction + 16) % 16;
+            gMdcEdit[gMdcEditIndex] = (value < 10)
+                ? (char)('0' + value) : (char)('A' + value - 10);
+            gRequestDisplayScreen = DISPLAY_MENU;
+        }
         return;
     }
 #endif

@@ -94,6 +94,10 @@ enum
     MENU_D_LIVE_DEC,
     MENU_PONMSG,
     MENU_ROGER,
+#ifdef ENABLE_K10
+    MENU_MDC_PRE,
+    MENU_MDC_ID,
+#endif
     MENU_VOL,
     MENU_BAT_TXT,
     MENU_AM,
@@ -320,5 +324,11 @@ int UI_MENU_GetCurrentMenuId();
 uint8_t UI_MENU_GetMenuIdx(uint8_t id);
 uint8_t UI_MENU_GetViewPos(uint8_t id);
 void UI_MENU_BuildView(void);
+
+#ifdef ENABLE_K10
+extern char gMdcEdit[5];
+extern uint8_t gMdcEditIndex;
+extern bool gMdcEditActive;
+#endif
 
 #endif

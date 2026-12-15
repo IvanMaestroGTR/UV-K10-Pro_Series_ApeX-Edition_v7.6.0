@@ -2025,7 +2025,15 @@ static void MENU_Key_MENU(const bool bKeyPressed, const bool bKeyHeld)
 
 #ifdef ENABLE_K10
         if (m == MENU_MDC_ID) {
-            sprintf(gMdcEdit, "%04X", gEeprom.MDC1200_ID);
+            {
+                static const char hex[] = "0123456789ABCDEF";
+                const uint16_t id = gEeprom.MDC1200_ID;
+                gMdcEdit[0] = hex[(id >> 12) & 0x0F];
+                gMdcEdit[1] = hex[(id >> 8) & 0x0F];
+                gMdcEdit[2] = hex[(id >> 4) & 0x0F];
+                gMdcEdit[3] = hex[id & 0x0F];
+                gMdcEdit[4] = '\0';
+            }
             gMdcEditIndex = 0;
             gMdcEditActive = true;
         }

@@ -1500,7 +1500,15 @@ void UI_DisplayMenu(void)
                 }
                 already_printed = true;
             } else {
-                sprintf(String, "%04X", gEeprom.MDC1200_ID);
+                {
+                    static const char hex[] = "0123456789ABCDEF";
+                    const uint16_t id = gEeprom.MDC1200_ID;
+                    String[0] = hex[(id >> 12) & 0x0F];
+                    String[1] = hex[(id >> 8) & 0x0F];
+                    String[2] = hex[(id >> 4) & 0x0F];
+                    String[3] = hex[id & 0x0F];
+                    String[4] = '\0';
+                }
             }
             break;
 #endif

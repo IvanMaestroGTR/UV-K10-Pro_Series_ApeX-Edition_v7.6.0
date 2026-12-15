@@ -1492,11 +1492,12 @@ void UI_DisplayMenu(void)
 
         case MENU_MDC_ID:
             if (gMdcEditActive) {
-                UI_PrintStringSmall(gMdcEdit, menu_item_x1, menu_item_x2, 3);
+                UI_PrintStringSmall(gMdcEdit, menu_item_x1, menu_item_x2, 3,
+                                    FONT_GetSmallFont(0, false));
                 if (gMdcEditIndex < 4u) {
                     UI_PrintStringSmall("^",
                         menu_item_x1 + (((menu_item_x2 - menu_item_x1) - 28) + 1) / 2 +
-                        (7 * gMdcEditIndex), 0, 4);
+                        (7 * gMdcEditIndex), 0, 4, FONT_GetSmallFont(0, false));
                 }
                 already_printed = true;
             } else {
